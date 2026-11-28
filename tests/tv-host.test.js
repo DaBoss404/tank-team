@@ -122,6 +122,39 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
     await ctx.close();
   }
 
+  // ---------- 2e. Xbox controller paired to a phone; cheat window on the TV ----------
+  {
+    const ctx = await b.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true });
+    await ctx.addInitScript({ path: path.join(__dirname, 'fakepeer.js') });
+    const tv2 = watch(await ctx.newPage(), 'tv-x'); await tv2.goto(URL + '#debug'); await wait(300);
+    await tv2.click('#net-btn'); await tv2.click('#net-host-tv');
+    await until(() => tv2.evaluate(() => !!document.querySelector('.lobby .bigcode')));
+    const code = await tv2.evaluate(() => document.querySelector('.lobby .bigcode').textContent);
+    // three taps on the room code open the cheat window
+    for (let k = 0; k < 3; k++) { await tv2.click('.lobby .bigcode'); await wait(120); }
+    check('TV: three taps on the room code open the cheat window', await tv2.evaluate(() => !document.querySelector('#cheat').hidden));
+    await tv2.keyboard.press('Escape'); await wait(200);
+    const xp = watch(await ctx.newPage(), 'phone-xbox');
+    await xp.addInitScript(() => { window.__pad = { index: 0, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad, null, null, null]; });
+    await xp.goto(URL + '#pad=' + code); await xp.setViewportSize({ width: 844, height: 390 });
+    await until(async () => /Room/.test(await xp.evaluate(() => document.querySelector('#padcust').textContent)));
+    const press = async n => { await xp.evaluate(n => { window.__pad.buttons[n] = { pressed: true, value: 1 }; }, n); await wait(150); await xp.evaluate(n => { window.__pad.buttons[n] = { pressed: false, value: 0 }; }, n); await wait(250); };
+    await press(0);
+    check('Xbox controller on a phone: garage says it is you', await until(async () => /You are P1/.test(await xp.textContent('#pc-head')) && /Xbox controller/.test(await xp.textContent('#pc-head'))), await xp.textContent('#pc-head').catch(() => ''));
+    await xp.click('#padcust .sw[data-v="3"]'); await wait(400);
+    check('Xbox controller: garage color pick changes the controller\'s player', (await tv2.evaluate(() => RR_DEBUG.G.slots[0].color)) === 3);
+    await xp.click('#padcust [data-pc="start"]');
+    check('Xbox controller: garage Start begins the game', await until(async () => ['intro', 'play'].includes(await tv2.evaluate(() => RR_DEBUG.G.state)), 4000));
+    check('Xbox controller: no second player added from the same phone', (await tv2.evaluate(() => RR_DEBUG.G.slots.filter(Boolean).length)) === 1);
+    await until(async () => (await tv2.evaluate(() => RR_DEBUG.G.state)) === 'play', 6000);
+    const ui = await xp.evaluate(() => ({ title: document.querySelector('#pad-title').textContent, msg: document.querySelector('#pad-msg').textContent, sticks: getComputedStyle(document.querySelector('#touch')).display }));
+    check('Xbox controller: phone shows "You are P1 · Xbox controller" and hides the sticks', /You are P1 · Xbox controller/.test(ui.title) && ui.sticks === 'none' && !/drop in/.test(ui.msg), JSON.stringify(ui));
+    // during a game: three taps on "Room ABCDE" in the top bar
+    for (let k = 0; k < 3; k++) { await tv2.click('#h-room'); await wait(120); }
+    check('TV: three taps on the room code in the top bar open the cheat window during a game', await tv2.evaluate(() => !document.querySelector('#cheat').hidden));
+    await ctx.close();
+  }
+
   // ---------- 2c. iPhone Chrome: clean address, reload, one-tap rejoin ----------
   {
     const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true,

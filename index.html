@@ -179,6 +179,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #t-start{left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));margin-left:-23px}
 #t-lb{left:18px;bottom:calc(62% + 8px)}#t-rb{left:72px;bottom:calc(62% + 8px)}
 #touch[data-mode="menu"] .zone,#touch[data-mode="menu"] #t-mine,#touch[data-mode="menu"] #t-lb,#touch[data-mode="menu"] #t-rb{display:none}
+#touch[data-mode="gp"]{display:none!important}
 #touch[data-mode="menu"] #t-start{left:18px;margin-left:0}
 #touch[data-mode="menu"] #t-a{right:18px;bottom:18px}#touch[data-mode="menu"] #t-b{right:84px;bottom:18px}
 #touch[data-mode="play"] #t-a,#touch[data-mode="play"] #t-b,#touch[data-mode="play"] #t-lb,#touch[data-mode="play"] #t-rb{display:none}
@@ -262,12 +263,12 @@ body.display #touch,body.display #rotate,body.display #legend{display:none!impor
 body.display .hgroup.net{transition:opacity .4s}
 body.display.playing:not(.peek) .hgroup.net{opacity:0;pointer-events:none}
 #h-room{display:none;font-family:var(--display);letter-spacing:.08em;color:var(--accent)}
-body.display #h-room{display:inline}
+body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user-select:none;padding:4px 6px;margin:-4px -6px}
 .panel.lobby{max-width:92%;width:92%;gap:1.1em;font-size:1.15em}
 .lobby-top{display:flex;gap:2em;align-items:center}
 .lobby-top .qrbig img{width:clamp(120px,24cqh,260px);height:clamp(120px,24cqh,260px);image-rendering:pixelated;background:#fff;padding:6px;border-radius:6px;display:block}
 .lobby .lbl{font-size:.8em}
-.lobby .bigcode{font:400 clamp(36px,7cqw,96px)/1 var(--display);letter-spacing:.14em;color:var(--accent)}
+.lobby .bigcode{cursor:pointer;user-select:none;-webkit-user-select:none;pointer-events:auto;font:400 clamp(36px,7cqw,96px)/1 var(--display);letter-spacing:.14em;color:var(--accent)}
 .lobby .slots{grid-template-columns:repeat(4,1fr)}
 .lobby .lslot{border:2px dashed #4a3e2f;border-radius:6px;padding:.8em;display:flex;flex-direction:column;gap:.3em;min-height:5.2em}
 .lobby .lslot.on{border-style:solid;border-color:var(--c)}
@@ -3447,6 +3448,12 @@ $('#net-join').addEventListener('click', () => joinRoom(codeIn.value));
 $('#net-pad').addEventListener('click', () => { unlockAudio(); startPadMode(codeIn.value); });
 codeIn.addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(codeIn.value); });
 $('#net-leave').addEventListener('click', e => armLeave(e.currentTarget));
+// TV mode during a game: three taps on "Room ABCDE" in the top bar also open the cheat window
+$('#h-room').addEventListener('click', () => {
+  if (!NET.display) return;
+  const now = performance.now(); titleTaps = titleTaps.filter(x => now - x < 1200); titleTaps.push(now);
+  if (titleTaps.length >= 3) { titleTaps = []; openCheat(); }
+});
 $('#leave-btn').addEventListener('click', e => { e.currentTarget.blur(); armLeave(e.currentTarget); });
 $('#pad-leave').addEventListener('click', e => armLeave(e.currentTarget));
 // Leave room asks for a second tap within 3 seconds, so nobody leaves by accident
@@ -3489,7 +3496,7 @@ let wipeArm = -1e9, wipedAt = -1e9, titleTaps = [];
 ov.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   b.blur(); unlockAudio();
-  if (NET.display) return; // TV display: everything is done from the phones
+  if (NET.display && b.dataset.act !== 'title') return; // TV display: everything is done from the phones (except the cheat taps)
   if (b.dataset.act === 'padlast') { const c = store.get('rr-last-room', ''); if (c) startPadMode(c); return; }
   if (b.dataset.act === 'skill') { const i = +b.dataset.i; if (NET.mode === 'client') send({ t: 'pick', i }); else chooseSkill(i); return; }
   if (b.dataset.act === 'title') {
@@ -4254,7 +4261,22 @@ document.addEventListener('touchend', e => {
 for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
 // A press of an on-screen controller button from a regular page button (garage: Join, Start, Leave)
 function pressPad(n) { TOUCH.btn[n] = true; setTimeout(() => { TOUCH.btn[n] = false; }, 140); }
-const myPadSlot = () => slotOf('r:' + NET.myId + ':pad' + TOUCH_PAD);
+// The player this phone controls: its touch controls, or a controller paired to it (Xbox, PlayStation...)
+function myPadSlot() {
+  const pre = 'r:' + NET.myId + ':';
+  const touch = slotOf(pre + 'pad' + TOUCH_PAD); if (touch >= 0) return touch;
+  return G.slots.findIndex(sl => sl && sl.dev.startsWith(pre));
+}
+const myDevKey = () => { const i = myPadSlot(); return i >= 0 ? localKey(G.slots[i].dev) : null; };
+const myIsGamepad = () => { const k = myDevKey(); return !!k && k !== 'pad' + TOUCH_PAD && k !== 'kb'; };
+function padName(k) {
+  const s = pads[+String(k).slice(3)], id = s && s.gp ? s.gp.id : '';
+  return /xbox|045e/i.test(id) ? 'Xbox controller' : /playstation|dualsense|dualshock|054c/i.test(id) ? 'PlayStation controller' : /pro controller|joy-con|057e/i.test(id) ? 'Switch controller' : 'controller';
+}
+// Garage buttons press Start / B as "me", so they never add a second player from the same phone
+const PENDING = [];
+function pressAsMe(key) { const k = myDevKey(); if (k && k !== 'pad' + TOUCH_PAD) PENDING.push([k, key]); else pressPad(key === 'start' ? 9 : key === 'b' ? 1 : 0); }
+function applyPending() { while (PENDING.length) { const [k, key] = PENDING.shift(); if (INP[k]) INP[k][key] = true; } }
 // ---------- phone garage (TV lobby): see your tank, pick color, shell trail and tank ----------
 const padCustEl = $('#padcust');
 let lastCust = '';
@@ -4263,7 +4285,7 @@ function updateCust() {
   if (document.body.classList.contains('cust') !== on) document.body.classList.toggle('cust', on);
   if (!on) { lastCust = ''; return; }
   const i = myPadSlot(), sl = i >= 0 ? G.slots[i] : null, n = joinedCount(), unl = unlockedChassis();
-  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k].join('|');
+  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k, myDevKey()].join('|');
   if (key !== lastCust) { lastCust = key; if (sl) updateGarage(i, sl, n, unl); else { padCustEl.innerHTML = custHTML(i, sl, n, unl); PREVIEW.k = null; } }
 }
 // The garage keeps its preview window (a live demo) between changes; only the text and pickers are redrawn
@@ -4291,7 +4313,7 @@ function garageSkeleton() {
 function updateGarage(i, sl, n, unl) {
   if (!$('#pc-garage')) padCustEl.innerHTML = garageSkeleton();
   const mine = slotChassis(i), show = PREVIEW.k && PREVIEW.k !== mine ? PREVIEW.k : mine, S = CHASSIS[show], locked = !unl.includes(show);
-  $('#pc-head').innerHTML = `<h2 style="color:${COLORS[sl.color][1]}">You are P${i + 1}</h2><span class="note">Room ${esc(NET.code)} · ${n}/4</span>`;
+  $('#pc-head').innerHTML = `<h2 style="color:${COLORS[sl.color][1]}">You are P${i + 1}${myIsGamepad() ? ` <small style="font-size:.6em">· ${padName(myDevKey())}</small>` : ''}</h2><span class="note">Room ${esc(NET.code)} · ${n}/4</span>`;
   $('#pc-info').innerHTML = `<div class="pc-name">${S.name}${show !== mine ? ' <span class="note">(preview)</span>' : ''}</div><p class="pc-desc">${esc(S.desc || 'The all-rounder: bouncing shells and mines.')}</p>`
     + (locked ? `<p class="pc-lock">🔒 Locked: ${S.unlock ? eliteNeed(show) : `destroy ${KILL_NEED} ${CHASSIS[show].name} tanks (${Math.min(KILLS[show] || 0, KILL_NEED)}/${KILL_NEED})`}</p>` : '');
   const sw = COLORS.map((c, ci) => `<button type="button" class="sw${ci === sl.color ? ' sel' : ''}" style="--c:${c[1]}" data-pc="color" data-v="${ci}" aria-label="${c[0]}"></button>`).join('');
@@ -4322,8 +4344,8 @@ padCustEl.addEventListener('click', e => {
   if (navigator.vibrate) try { navigator.vibrate(8); } catch (er) {}
   switch (b.dataset.pc) {
     case 'join': pressPad(0); break;
-    case 'start': pressPad(9); break;
-    case 'leave': pressPad(1); break;
+    case 'start': pressAsMe('start'); break;
+    case 'leave': pressAsMe('b'); break;
     case 'leaveroom': armLeave(b); break;
     case 'color': if (i >= 0) setPref(i, { color: +v }); break;
     case 'trail': if (i >= 0) setPref(i, { trail: +v }); break;
@@ -4338,7 +4360,7 @@ function updateTouchUi() {
   updateCust();
   if (NET.display) { const playing = G.state !== 'title'; if (document.body.classList.contains('playing') !== playing) document.body.classList.toggle('playing', playing); }
   if (!TOUCH.on) return;
-  const mode = PAD.mode ? (document.body.classList.contains('cust') ? 'cust' : 'pad') : ['play', 'intro', 'clear', 'fail'].includes(G.state) ? 'play' : 'menu';
+  const mode = PAD.mode ? (document.body.classList.contains('cust') ? 'cust' : myIsGamepad() ? 'gp' : 'pad') : ['play', 'intro', 'clear', 'fail'].includes(G.state) ? 'play' : 'menu';
   if (mode !== lastTouchMode) { lastTouchMode = mode; touchEl.dataset.mode = mode; }
   if (PAD.mode) updatePadUi();
 }
@@ -4362,7 +4384,7 @@ function startPadMode(code) {
 $('#pad-retry').addEventListener('click', () => { PAD.retries = 0; startPadMode(PAD.code); });
 let lastPadUi = '';
 function updatePadUi() {
-  const i = slotOf('r:' + NET.myId + ':pad' + TOUCH_PAD), sl = i >= 0 ? G.slots[i] : null, n = G.slots.filter(Boolean).length;
+  const i = myPadSlot(), sl = i >= 0 ? G.slots[i] : null, n = G.slots.filter(Boolean).length, gp = myIsGamepad();
   let title, msg;
   if (NET.mode !== 'client') {
     title = 'Phone controller';
@@ -4374,8 +4396,10 @@ function updatePadUi() {
       : ['title', 'intro', 'gameover'].includes(G.state) ? 'Press A to join the game on the TV.'
       : 'A game is running. Press A to drop in when the next level starts.';
   } else {
-    title = `You are P${i + 1}`;
-    msg = G.state === 'title' ? `${n}/4 players. Move stick ◀ ▶ color, ▲ ▼ trail, LB / RB tank, B to leave. Press ☰ to start the game.`
+    title = `You are P${i + 1}` + (gp ? ` · ${padName(myDevKey())}` : '');
+    msg = gp ? (G.state === 'paused' ? 'Paused. START resumes, B quits to the lobby.' : G.state === 'gameover' ? 'Game over. Press A to go back to the lobby.'
+        : G.state === 'skill' ? 'Pick a skill on the TV with your controller.' : `Playing with your ${padName(myDevKey())}. Level ${G.level} · ${G.lives} ${G.lives === 1 ? 'life' : 'lives'}.`)
+      : G.state === 'title' ? `${n}/4 players. Move stick ◀ ▶ color, ▲ ▼ trail, LB / RB tank, B to leave. Press ☰ to start the game.`
       : G.state === 'skill' ? 'Pick a skill: move stick to choose, A to take it.'
       : G.state === 'paused' ? 'Paused. ☰ resumes, B quits to the lobby.'
       : G.state === 'reels' ? 'Spinning up the next wave. Press A to skip.'
@@ -4431,7 +4455,7 @@ function lobbyHTML() {
   const waiting = phones - new Set(G.slots.filter(Boolean).map(sl => sl.dev.split(':')[1])).size;
   return `<div class="panel lobby">
     <div class="lobby-top"><div class="qrbig">${qrImg(NET.code)}</div>
-      <div><div class="eyebrow">Tank Team · TV display</div><div class="lbl">Room code${roomLock() ? ' · 🔒 the same every time' : ''}</div><div class="bigcode">${esc(NET.code)}</div>
+      <div><div class="eyebrow">Tank Team · TV display</div><div class="lbl">Room code${roomLock() ? ' · 🔒 the same every time' : ''}</div><div class="bigcode" data-act="title">${esc(NET.code)}</div>
       <div class="note">Scan the QR code with a phone camera, or open <b>${esc(location.host + location.pathname)}</b> on the phone, tap <b>Play online</b>, enter the code and tap <b>Use this phone as a controller</b>.</div></div></div>
     <div class="slots">${[0, 1, 2, 3].map(card).join('')}</div>
     <div class="go">${n ? `${n}/4 ready · press ☰ on any joined phone to start` : 'Press A on your phone to join'}</div>
@@ -4477,7 +4501,7 @@ function frame(now) {
   const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
   G.skSig = JSON.stringify(G.skills);
   if (DEMO.on) { demoFrame(dt); endInputFrame(); requestAnimationFrame(frame); return; }
-  pollPads(); buildInputs(); touchFire(); updateTouchUi(); if (NET.display) stripLocalInputs();
+  pollPads(); buildInputs(); applyPending(); touchFire(); updateTouchUi(); if (NET.display) stripLocalInputs();
   if (G.state === 'intro' && G.level > BEST.level && G.slots.some(sl => sl && isMine(sl.dev))) { const before = unlockedChassis(); BEST.level = G.level; saveBest(before); }
   if (NET.mode !== 'off') for (const dev in INP) if (INP[dev].voice) { toggleVoice(); break; }
   if (kb.pressed.has('KeyM')) setMusic(!MUSIC.on);
