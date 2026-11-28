@@ -40,6 +40,26 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
     await ctx.close();
   }
 
+  // ---------- 1b. cheats in normal play ----------
+  {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+    const p = watch(await ctx.newPage(), 'cheats');
+    await p.goto(URL + '#debug'); await wait(300);
+    for (let k = 0; k < 3; k++) { await p.click('#overlay h1'); await wait(100); }
+    await p.fill('#cheat-in', 'UNLOCKALL'); await p.click('#cheat-go'); await p.keyboard.press('Escape'); await wait(200);
+    const txt = () => p.evaluate(() => document.querySelector('#overlay').textContent);
+    check('UNLOCKALL: title screen shows every tank unlocked', /UNLOCKALL is on/.test(await txt()) && /Blinker ✓/.test(await txt()) && /Prism ✓/.test(await txt()) && !/0\/20/.test(await txt()));
+    await p.reload(); await wait(400);
+    check('UNLOCKALL: still on after a reload', /Blinker ✓/.test(await txt()));
+    await p.keyboard.press('Space'); await wait(150);
+    let ch = ''; for (let k = 0; k < 60 && ch !== 'j'; k++) { await p.keyboard.press('KeyC'); await wait(30); ch = await p.evaluate(() => RR_DEBUG.G.slots[0].chassis); }
+    check('UNLOCKALL: Blinker can be picked', ch === 'j');
+    for (let k = 0; k < 3; k++) { await p.click('#overlay h1'); await wait(100); }
+    await p.fill('#cheat-in', 'CLEAR'); await p.click('#cheat-go'); await p.keyboard.press('Escape'); await wait(200);
+    check('CLEAR: back to real unlocks', /Blinker 0\/20/.test(await txt()) && (await p.evaluate(() => RR_DEBUG.G.slots[0].chassis)) === 'std');
+    await ctx.close();
+  }
+
   // ---------- 2. Host & Play ----------
   {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
@@ -133,6 +153,8 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
     // three taps on the room code open the cheat window
     for (let k = 0; k < 3; k++) { await tv2.click('.lobby .bigcode'); await wait(120); }
     check('TV: three taps on the room code open the cheat window', await tv2.evaluate(() => !document.querySelector('#cheat').hidden));
+    await tv2.fill('#cheat-in', 'UNLOCKALL'); await tv2.click('#cheat-go');
+    check('TV: UNLOCKALL says it is for everyone in the room', /everyone in the room/.test(await tv2.textContent('#cheat-status')));
     await tv2.keyboard.press('Escape'); await wait(200);
     const xp = watch(await ctx.newPage(), 'phone-xbox');
     await xp.addInitScript(() => { window.__pad = { index: 0, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad, null, null, null]; });
@@ -141,6 +163,10 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
     const press = async n => { await xp.evaluate(n => { window.__pad.buttons[n] = { pressed: true, value: 1 }; }, n); await wait(150); await xp.evaluate(n => { window.__pad.buttons[n] = { pressed: false, value: 0 }; }, n); await wait(250); };
     await press(0);
     check('Xbox controller on a phone: garage says it is you', await until(async () => /You are P1/.test(await xp.textContent('#pc-head')) && /Xbox controller/.test(await xp.textContent('#pc-head'))), await xp.textContent('#pc-head').catch(() => ''));
+    const lockedLeft = await xp.evaluate(() => document.querySelectorAll('#padcust .tk[data-locked]').length);
+    check('TV UNLOCKALL: phone garage shows every tank unlocked', lockedLeft === 0 && /UNLOCKALL is on/.test(await xp.textContent('#pc-right')), lockedLeft + ' locked');
+    await xp.click('#padcust .tk[data-v="j"]'); await wait(400);
+    check('TV UNLOCKALL: phone can pick the Blinker', (await tv2.evaluate(() => RR_DEBUG.G.slots[0].chassis)) === 'j');
     await xp.click('#padcust .sw[data-v="3"]'); await wait(400);
     check('Xbox controller: garage color pick changes the controller\'s player', (await tv2.evaluate(() => RR_DEBUG.G.slots[0].color)) === 3);
     await xp.click('#padcust [data-pc="start"]');
@@ -152,6 +178,9 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
     // during a game: three taps on "Room ABCDE" in the top bar
     for (let k = 0; k < 3; k++) { await tv2.click('#h-room'); await wait(120); }
     check('TV: three taps on the room code in the top bar open the cheat window during a game', await tv2.evaluate(() => !document.querySelector('#cheat').hidden));
+    check('Blinker picked on the phone is what plays on the TV', await tv2.evaluate(() => RR_DEBUG.G.tanks.some(t => t.team === 'p' && t.slot === 0 && !t.ally && RR_DEBUG.G.slots[0].chassis === 'j')));
+    await tv2.fill('#cheat-in', 'CLEAR'); await tv2.click('#cheat-go'); await wait(800);
+    check('TV CLEAR: phone players go back to tanks they really unlocked', (await tv2.evaluate(() => RR_DEBUG.G.slots[0].chassis)) === 'std');
     await ctx.close();
   }
 

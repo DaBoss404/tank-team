@@ -343,7 +343,7 @@ body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user
     <div class="joinrow"><input id="cheat-in" maxlength="20" placeholder="CODE" autocomplete="off" aria-label="Cheat code"><button id="cheat-go" class="pbtn" type="button">Enter</button></div>
     <p id="cheat-status" role="status"></p>
     <ul class="codes">
-      <li><b>UNLOCKALL</b> Try every tank this session. Nothing is saved, and your real unlocks aren't changed.</li>
+      <li><b>UNLOCKALL</b> Every tank, until you close the tab (on the TV or host, for everyone in the room). Your real unlocks aren't changed.</li>
       <li><b>GODMODE</b> Players can't be destroyed.</li>
       <li><b>LEVEL 20</b> Start runs at that level (any number).</li>
       <li><b>LIVES 9</b> Set lives (any number).</li>
@@ -708,8 +708,11 @@ function saveBest(before) {
 }
 let KILLS = store.get('rr-kills-v1', {}) || {};
 // Cheats (from the hidden cheat window): only last for this browser session
-const CHEAT = { all: false, god: false, level: 1, lives: 0 };
-const unlockedChassis = () => CHASSIS_ORDER.filter(k => k === 'std' || CHEAT.all || (CHASSIS[k].unlock ? eliteOk(k) : (KILLS[k] || 0) >= KILL_NEED));
+const CHEAT = Object.assign({ all: false, god: false, level: 1, lives: 0 }, (() => { try { return JSON.parse(sessionStorage.getItem('rr-cheats') || '{}'); } catch (e) { return {}; } })());
+const saveCheats = () => { try { sessionStorage.setItem('rr-cheats', JSON.stringify(CHEAT)); } catch (e) {} };
+// Every tank is open with UNLOCKALL here, or (online / TV mode) when the host turned it on
+const allTanksOpen = () => CHEAT.all || (typeof NET !== 'undefined' && NET.mode === 'client' && !!NET.hostAll);
+const unlockedChassis = () => CHASSIS_ORDER.filter(k => k === 'std' || allTanksOpen() || (CHASSIS[k].unlock ? eliteOk(k) : (KILLS[k] || 0) >= KILL_NEED));
 const slotChassis = i => (G.slots[i] && CHASSIS[G.slots[i].chassis]) ? G.slots[i].chassis : 'std';
 // A tank's stats after its own tank skills are applied (cached until the skills change)
 const chCache = {};
@@ -3147,7 +3150,7 @@ function addRemoteInputs() {
 }
 function sendSnapshot() {
   if (!Object.keys(NET.conns).length) { NET.events = []; return; }
-  broadcast({ t: 'snap', st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
+  broadcast({ t: 'snap', ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
     sk: G.skills, rl: G.reels, as: G.strikes.map(s => [r1(s.x), r1(s.y), r2(s.t), s.team === 'e' ? 1 : 0, s.mortar ? 1 : 0, s.hole ? 1 : 0, s.zone ? 1 : 0, r1(s.r || 0), s.mini ? 1 : 0]), rt: r2(G.reelT), sc: G.skillChoices, cur: G.cursor, nw: G.nextWave, bk: G.bossKill ? 1 : 0,
     grid: G.grid.length ? G.grid.map(r => r.join('')).join('') : '',
     sl: G.slots.map(s => s ? [s.dev, s.kills, s.deaths, s.color, s.trail, s.chassis || 'std'] : null),
@@ -3213,6 +3216,12 @@ function onClientData(d) {
   }
 }
 function applySnap(s) {
+  const hadAll = !!NET.hostAll; NET.hostAll = !!s.ua;
+  if (hadAll !== NET.hostAll) {
+    lastOv = null; lastCust = '';
+    // host turned UNLOCKALL off: players on tanks this device hasn't really unlocked go back to the Standard tank
+    if (!NET.hostAll) (Array.isArray(s.sl) ? s.sl : []).forEach((a, i) => { if (a && isMine(a[0]) && !unlockedChassis().includes(a[5])) send({ t: 'pref', slot: i, patch: { chassis: 'std' } }); });
+  }
   G.state = s.st; G.level = s.lvl | 0 || 1; G.lives = s.lv | 0; G.ff = !!s.ff; G.timer = +s.tm || 0; G.msg = s.msg || ''; G.layoutName = s.ln || '';
   G.skills = s.sk && typeof s.sk === 'object' ? s.sk : {}; G.reels = Array.isArray(s.rl) ? s.rl : []; G.skillChoices = Array.isArray(s.sc) ? s.sc : [];
   G.strikes = Array.isArray(s.as) ? s.as.map(a => ({ x: a[0], y: a[1], t: a[2], team: a[3] ? 'e' : 'p', mortar: !!a[4], hole: !!a[5], zone: !!a[6], r: a[7] || (a[5] ? 120 : 0), mini: !!a[8] })) : [];
@@ -3310,6 +3319,7 @@ function leaveRoom(msg) {
   setVoice(false, true);
   for (const id in NET.audio) removeAudio(id);
   try { if (NET.peer) NET.peer.destroy(); } catch (e) {}
+  NET.hostAll = false;
   NET.peer = null; NET.conns = {}; NET.hostConn = null; NET.mode = 'off'; NET.roster = []; NET.code = ''; NET.events = []; NET.held = {};
   if (NET.display) exitDisplayMode();
   if (was === 'client') { G.slots = [null, null, null, null]; toTitle(); }
@@ -3386,7 +3396,7 @@ function applyCheat() {
   const raw = cheatIn.value.trim().toUpperCase().replace(/\s+/g, ' '), st = $('#cheat-status');
   const [code, arg] = raw.split(' '), n = parseInt(arg, 10);
   let msg = '', ok = true;
-  if (code === 'UNLOCKALL') { CHEAT.all = true; msg = 'Every tank is unlocked until you reload the page.'; }
+  if (code === 'UNLOCKALL') { CHEAT.all = true; msg = 'Every tank is unlocked until you close this tab' + (NET.mode === 'host' ? ', for everyone in the room too.' : '.'); }
   else if (code === 'GODMODE') { CHEAT.god = !CHEAT.god; msg = CHEAT.god ? 'God mode on: players can\'t be destroyed.' : 'God mode off.'; }
   else if (code === 'LEVEL' && n >= 1 && n <= 999) { CHEAT.level = n; msg = `Runs now start at level ${n}.`; }
   else if (code === 'LIVES' && n >= 1 && n <= 99) { CHEAT.lives = n; if (G.state !== 'title' && NET.mode !== 'client') G.lives = n; msg = `Lives set to ${n}.`; }
@@ -3397,6 +3407,8 @@ function applyCheat() {
   }
   else { ok = false; msg = 'That code doesn\'t do anything.'; }
   if (ok && NET.mode === 'client' && code !== 'UNLOCKALL' && code !== 'CLEAR') msg += ' (Only the host\'s cheats affect an online game.)';
+  saveCheats(); lastOv = null; lastCust = '';
+  if (NET.mode === 'host') sendSnapshot(); // phones and computers in the room hear about it right away
   st.textContent = msg; st.dataset.err = ok ? '0' : '1'; cheatSummary(); playSfx(ok ? 'join' : 'tick');
   cheatIn.value = '';
 }
@@ -4042,9 +4054,10 @@ function overlayHTML() {
         <div class="slots">${[0, 1, 2, 3].map(slotCard).join('')}</div>
         <div class="row"><span>${ffTxt}</span><span class="note">D-pad ◀ ▶ color, ▲ ▼ trail, <span class="k">LB</span> <span class="k">RB</span> or <span class="k">Z</span> <span class="k">C</span> tank.</span></div>
         <div class="go">${joinedCount() ? `Press ${ST} or <span class="k">ENTER</span> to deploy` : `Press ${BA} to join`}</div>
-        <div class="note">Elite tanks: ${ELITE_TANKS.map(k => eliteOk(k) ? `<b>${CHASSIS[k].name} ✓</b>` : `${CHASSIS[k].name} (${eliteNeed(k)})`).join(' · ')}</div>
+        ${allTanksOpen() ? `<div class="note"><b>UNLOCKALL is on: every tank is unlocked${NET.mode === 'client' && !CHEAT.all ? ' (the host turned it on)' : ''}.</b></div>` : ''}
+        <div class="note">Elite tanks: ${ELITE_TANKS.map(k => eliteOk(k) || allTanksOpen() ? `<b>${CHASSIS[k].name} ✓</b>` : `${CHASSIS[k].name} (${eliteNeed(k)})`).join(' · ')}</div>
         ${CHEAT.all || CHEAT.god || CHEAT.level > 1 || CHEAT.lives ? '<div class="warn">Cheats are on for this session.</div>' : ''}
-        <div class="note">Tank unlocks (destroy ${KILL_NEED} of a type to play as it): ${KILL_TANKS.map(k => (KILLS[k] || 0) >= KILL_NEED ? `<b>${CHASSIS[k].name} ✓</b>` : `${CHASSIS[k].name} ${KILLS[k] || 0}/${KILL_NEED}`).join(' · ')}</div>
+        <div class="note">Tank unlocks (destroy ${KILL_NEED} of a type to play as it): ${KILL_TANKS.map(k => (KILLS[k] || 0) >= KILL_NEED || allTanksOpen() ? `<b>${CHASSIS[k].name} ✓</b>` : `${CHASSIS[k].name} ${KILLS[k] || 0}/${KILL_NEED}`).join(' · ')}</div>
         <div class="row"><button type="button" class="mini danger" data-act="wipe">${performance.now() - wipeArm < 4000 ? 'Click again to delete all unlocks' : 'Delete progress'}</button>${performance.now() - wipedAt < 3000 ? '<span class="note">Progress deleted.</span>' : ''}</div>
         ${padLine}${netLine}${tvLine}</div>`;
     }
@@ -4327,7 +4340,7 @@ function updateGarage(i, sl, n, unl) {
   $('#pc-right').innerHTML = `<h3>Color · ${COLORS[sl.color][0]}</h3><div class="sw-row">${sw}</div>
     <h3>Shell trail</h3><div class="chip-row">${tr}</div>
     <h3>Tank · ${unl.length} of ${CHASSIS_ORDER.length} unlocked</h3><div class="tank-grid">${tanks}</div>
-    <p class="pc-desc" style="margin-top:8px">Tap any tank to see it in action, even a locked one. Unlocks are saved on this phone.</p>`;
+    <p class="pc-desc" style="margin-top:8px">${allTanksOpen() ? 'UNLOCKALL is on: every tank is open. ' : ''}Tap any tank to see it in action, even a locked one. Unlocks are saved on this phone.</p>`;
   demoShow(show, sl.color, sl.trail);
 }
 // Tell the preview window what to show (it may still be loading; it asks again when ready)
