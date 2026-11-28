@@ -231,7 +231,11 @@ body.padmode.cust #padcust{display:block;position:fixed;inset:0;overflow-y:auto;
 #padcust .pc-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #padcust .pc-head h2{margin:0;font:400 22px var(--display)}
 #padcust .pc-head .note{font-size:12px}
-#padcust canvas{width:100%;aspect-ratio:16/9;border-radius:8px;display:block;border:1px solid var(--line)}
+#padcust iframe{width:100%;aspect-ratio:3/2;border-radius:8px;display:block;border:1px solid var(--line);background:#e2d3b2}
+#padcust .pc-lock{color:var(--p2);font-size:12px;margin:2px 0 0}
+body.demo #hud,body.demo #legend,body.demo #overlay,body.demo #touch,body.demo #rotate,body.demo #padui,body.demo #padcust{display:none!important}
+body.demo #app{padding:0;gap:0}
+body.demo #frame{box-shadow:none;border-radius:0}
 #padcust .pc-name{font:400 20px var(--display);margin-top:8px}
 #padcust .pc-desc{color:var(--muted);font-size:13px;margin:2px 0 0}
 #padcust h3{margin:6px 0 6px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
@@ -247,7 +251,8 @@ body.padmode.cust #padcust{display:block;position:fixed;inset:0;overflow-y:auto;
 #padcust .tk.elite{border-color:#8a6d1f}
 #padcust .tk.sel{background:var(--accent);color:#17140f;border-color:var(--accent)}
 #padcust .tk.sel small{color:#3a2f12}
-#padcust .tk[disabled]{opacity:.45;cursor:default}
+#padcust .tk[data-locked]{opacity:.55}
+#padcust .tk.peek{outline:2px dashed var(--accent);outline-offset:-2px;opacity:1}
 #padcust .pc-actions{display:flex;gap:8px;flex-wrap:wrap}
 #padcust .pc-actions .pbtn{flex:1;min-height:48px;font-size:16px}
 .qr{display:flex;gap:12px;align-items:center;justify-content:center}
@@ -850,7 +855,7 @@ function resize() {
   const s = Math.max(0.2, Math.min(aw / W, ah / H));
   frameEl.style.width = Math.floor(W * s) + 'px';
   frameEl.style.height = Math.floor(H * s) + 'px';
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(2, window.devicePixelRatio || 1) * (typeof DEMO !== 'undefined' && DEMO.on ? 2 : 1); // the demo zooms in, so draw sharper
   cv.width = scv.width = Math.max(1, Math.round(W * s * dpr));
   cv.height = scv.height = Math.max(1, Math.round(H * s * dpr));
   RS = cv.width / W; staticDirty = true;
@@ -1005,7 +1010,7 @@ function musicIntensity() {
   return Math.max(1, kinds.size);
 }
 function updateMusic() {
-  if (!AC || AC.state !== 'running' || !MUSIC.on || PAD.mode) return;
+  if (!AC || AC.state !== 'running' || !MUSIC.on || PAD.mode || DEMO.on) return;
   const want = wantedTrack();
   if (want !== MUSIC.track) { MUSIC.track = want; MUSIC.step = 0; MUSIC.next = AC.currentTime + .08; musicOut(); MUSIC.wet.gain.value = want === 'battle' ? 0 : .32; }
   if (!want) return;
@@ -1028,7 +1033,7 @@ function setMusic(on) {
   const b = $('#music-btn'); b.textContent = on ? 'Music on' : 'Music off'; b.dataset.on = on ? '1' : '0';
 }
 function playSfx(n) {
-  if (!AC || AC.state !== 'running' || PAD.mode) return;
+  if (!AC || AC.state !== 'running' || PAD.mode || DEMO.on) return;
   switch (n) {
     case 'fire': tone(520, .09, 'square', .1, 150); noise(.06, .14, 3000); break;
     case 'rocket': tone(260, .2, 'sawtooth', .08, 900); noise(.16, .18, 5000); break;
@@ -1194,6 +1199,7 @@ function applyFx(e) {
     case 'sc': G.scorch.push({ x: e.x, y: e.y, r: e.r }); break;
     case 'reset': G.parts = []; G.marks = []; G.scorch = []; break;
     case 'kc':
+      if (DEMO.on) break; // practice targets in the garage preview never count toward unlocks
       // count kills toward tank unlocks on the computer that owns the player who made the kill
       if (isMine(e.dev)) { const before = unlockedChassis(); BEST.kills++; saveBest(before); }
       if (isMine(e.dev) && CHASSIS[e.k] && KILL_TANKS.includes(e.k)) {
@@ -1686,7 +1692,7 @@ function canHit(b, t) {
 }
 // Bosses lose health, plated players lose their plating, everyone else is destroyed.
 function hurtTank(t, killer, dmg) {
-  if (t.team === 'p' && CHEAT.god) return;
+  if (t.team === 'p' && (CHEAT.god || DEMO.on)) return;
   if (t.under) return; // underground
   if (t.team === 'e' && t.gsh) { emit({ t: 'spk', x: r1(t.x), y: r1(t.y), n: 6, v: 100 }); sfx('clank'); return; } // Generator shield
   if (t.team === 'p' && t.bub > 0) { t.bub--; t.bubT = chassisOf(t).bubble || 6; emit({ t: 'ring', x: r1(t.x), y: r1(t.y), c: '#7fd6ff' }); sfx('clank'); return; }
@@ -3640,6 +3646,7 @@ function render() {
   const c = ctx;
   c.setTransform(RS, 0, 0, RS, 0, 0);
   c.clearRect(0, 0, W, H);
+  if (DEMO.on) { c.translate(W / 2, H / 2); c.scale(DEMO.z, DEMO.z); c.translate(-DEMO.cx, -DEMO.cy); } // demo camera
   const sx = G.shake ? rnd(-G.shake, G.shake) * .5 : 0, sy = G.shake ? rnd(-G.shake, G.shake) * .5 : 0;
   c.translate(sx, sy);
   c.drawImage(scv, -2, -2, W + 4, H + 4);
@@ -4093,12 +4100,117 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 let last = performance.now();
+// ---------- tank demo (garage preview): your tank, your color and trail, using its real weapon on practice targets ----------
+// Runs as its own copy of the game in a small frame (<site>#demo=TANK,COLOR,TRAIL). Nothing in it is saved or counted.
+const DEMO = { on: /^#demo=/.test(location.hash), z: 1.8, cx: W / 2, cy: H / 2, t: 0, spawnT: 0, fireT: 0, mineT: 2.5, blinkT: 0, orig: null };
+const DEMO_MAP = ['........................', '........................', '........................', '......##........##......',
+  '......##........##......', '........................', '..........+..+..........', '..........+..+..........',
+  '..........+..+..........', '..........+..+..........', '........................', '......##........##......',
+  '......##........##......', '........................', '........................', '........................'];
+// How far the demo driver stays from its target, by tank
+const DEMO_RANGE = { z: 85, k: 0, pls: 70, h: 150, kam: 200, s: 430, spr: 400, rst: 380, vet: 380, l: 330, q: 280, sfl: 280, sie: 300, ion: 230 };
+function startDemo() {
+  document.body.classList.add('demo'); resize();
+  const [k, c, t] = location.hash.slice(6).split(',');
+  const L = parse(DEMO_MAP); G.grid = L.grid; DEMO.orig = L.grid.map(r => r.slice()); staticDirty = true;
+  G.level = 1; G.lives = 9; G.skills = {}; G.state = 'play'; G.tanks = []; G.bullets = []; G.mines = []; G.strikes = []; G.parts = []; G.marks = []; G.scorch = []; G.wrecks = [];
+  G.slots = [{ dev: 'demo', kills: 0, deaths: 0, conn: true, color: 0, trail: 0, chassis: 'std' }, null, null, null];
+  demoSet(k, +c || 0, +t || 0);
+  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.rrDemo) { const d = e.data.rrDemo; demoSet(d.k, d.c, d.t); } });
+  try { parent.postMessage({ rrDemoReady: true }, location.origin); } catch (e) {}
+  window.__demoProbe = () => ({ ids: G.bullets.filter(b => b.team === 'p').map(b => b.id), z: DEMO.z, kills: G.slots[0].kills, beams: G.parts.filter(q => q.kind === 'line').length, strikes: G.strikes.filter(x => x.team !== 'e').length, chassis: G.slots[0].chassis, color: G.slots[0].color, trail: G.slots[0].trail }); // for automated tests
+}
+// Switch tank / color / trail; a new tank respawns with a clean field
+function demoSet(k, c, t) {
+  const sl = G.slots[0], tank = CHASSIS[k] ? k : 'std';
+  sl.color = wrap(+c || 0, COLORS.length); sl.trail = wrap(+t || 0, TRAILS.length);
+  if (sl.chassis === tank && G.tanks.some(x => x.team === 'p')) return;
+  sl.chassis = tank;
+  G.tanks = G.tanks.filter(x => x.team === 'e'); G.bullets = []; G.mines = []; G.strikes = []; G.echoes = [];
+  const p = spawnPlayer(0, { x: 170, y: 320 }); p.shield = 0;
+  DEMO.fireT = .6; DEMO.mineT = 2.5; DEMO.cx = 330; DEMO.cy = 320; DEMO.z = 1.8;
+}
+function demoFrame(dt) {
+  G.time += dt; G.shake = Math.max(0, G.shake - dt * 30); G.state = 'play'; DEMO.t += dt;
+  const pl = G.tanks.find(t => t.team === 'p' && t.alive && !t.ally && !t.half) || G.tanks.find(t => t.team === 'p' && t.alive && t.half);
+  INP = { demo: demoBot(pl, dt) };
+  for (const t of G.tanks) if (t.team === 'e') t.cool = 99; // practice targets never shoot back
+  simStep(dt, true);
+  demoKeep(dt, pl);
+  demoCamera(dt, pl);
+  render();
+}
+// Practice targets: three at a time, a new one shows up shortly after one is destroyed; smashed blocks grow back
+function demoKeep(dt, pl) {
+  const foes = G.tanks.filter(t => t.team === 'e' && t.alive);
+  if (foes.length < 3) { DEMO.spawnT -= dt; if (DEMO.spawnT <= 0) {
+    DEMO.spawnT = foes.length ? 1.2 : .4;
+    for (let n = 0; n < 40; n++) {
+      const x = 420 + Math.random() * 480, y = 60 + Math.random() * 520;
+      if (tankFree(x, y) && (!pl || Math.hypot(x - pl.x, y - pl.y) > 200)) { const e = makeEnemy('a', x, y); e.cool = 99; G.tanks.push(e); emit({ t: 'puff', x: r1(x), y: r1(y), n: 6, z: 4 }); break; }
+    }
+  } }
+  G.tanks = G.tanks.filter(t => t.alive || t.team === 'p');
+  if (Math.floor(DEMO.t / 6) !== Math.floor((DEMO.t - dt) / 6)) {
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (G.grid[r][c] !== DEMO.orig[r][c] && !G.tanks.some(t => t.alive && Math.abs(t.x - (c * TS + TS / 2)) < TS && Math.abs(t.y - (r * TS + TS / 2)) < TS)) { G.grid[r][c] = DEMO.orig[r][c]; staticDirty = true; }
+    if (G.scorch.length > 24) G.scorch.splice(0, G.scorch.length - 24);
+  }
+}
+// The demo driver: drives to a good distance for this tank, aims at the nearest target and keeps using its gun and special
+function demoBot(t, dt) {
+  const inp = { kb: false, mx: 0, my: 0, lmx: 0, lmy: 0, amx: 0, amy: 0, mouseAim: false, aim: null, aimAbs: true, fire: false, fireHeld: false, mine: false, mineHeld: false, rx: 0, ry: 0, px: null, py: null };
+  if (!t) return inp;
+  const k = G.slots[0].chassis, ch = chassisOf(t);
+  const tgt = G.tanks.filter(e => e.team === 'e' && e.alive).sort((a, b) => dist(a, t) - dist(b, t))[0];
+  if (!tgt) return inp;
+  const d = dist(tgt, t), ang = Math.atan2(tgt.y - t.y, tgt.x - t.x), pref = DEMO_RANGE[k] ?? 240;
+  let mx = 0, my = 0;
+  if (d > pref + 40) { mx = Math.cos(ang); my = Math.sin(ang); } else if (d < pref - 40 && pref > 0) { mx = -Math.cos(ang) * .8; my = -Math.sin(ang) * .8; }
+  const st = Math.sin(DEMO.t * .9) * .55; mx += -Math.sin(ang) * st; my += Math.cos(ang) * st; // strafe a little so it looks alive
+  const m = Math.hypot(mx, my) || 1; if (m > 1) { mx /= m; my /= m; }
+  Object.assign(inp, { mx, my, lmx: mx, lmy: my, amx: -mx, amy: -my, aim: ang, rx: Math.cos(ang), ry: Math.sin(ang) });
+  // fire: a press every few frames (cooldowns decide when it really shoots); hold-to-fire weapons just hold
+  DEMO.fireT -= dt;
+  const inView = d < 520;
+  if (DEMO.fireT <= 0 && inView && (!ch.ram || d < 170)) { inp.fire = true; DEMO.fireT = .2; }
+  inp.fireHeld = inView && !(ch.ion && t.overheat > 0);
+  // the mine button: lays mines, or uses the tank's special (dig, build, decoy, teleport...)
+  DEMO.mineT -= dt;
+  if (ch.blink) {
+    // Blinker: hold, aim at a spot near the target, let go to teleport there
+    if (DEMO.mineT <= 0 && DEMO.blinkT <= 0) DEMO.blinkT = .45;
+    if (DEMO.blinkT > 0) { DEMO.blinkT -= dt; inp.mineHeld = DEMO.blinkT > 0; inp.rx = Math.cos(ang) * .7; inp.ry = Math.sin(ang) * .7; if (DEMO.blinkT <= 0) DEMO.mineT = 3.5; }
+  } else if (DEMO.mineT <= 0) { inp.mine = true; inp.mineHeld = true; DEMO.mineT = 4; }
+  return inp;
+}
+// Camera: frames the tank, its target and everything it fired; zooms out (up to the whole map) when shots go far
+function demoCamera(dt, pl) {
+  if (!pl) return;
+  const pts = [[pl.x, pl.y]];
+  const tgt = G.tanks.filter(e => e.team === 'e' && e.alive).sort((a, b) => dist(a, pl) - dist(b, pl))[0];
+  if (tgt) pts.push([tgt.x, tgt.y]);
+  for (const b of G.bullets) if (b.alive && b.team === 'p') pts.push([b.x, b.y]);
+  for (const t of G.tanks) if (t.team === 'p' && t.alive && t !== pl) pts.push([t.x, t.y]);
+  for (const st of G.strikes) if (st.team !== 'e') pts.push([st.x - (st.r || 40), st.y - (st.r || 40)], [st.x + (st.r || 40), st.y + (st.r || 40)]);
+  for (const q of G.parts) if (q.kind === 'line' && q.pts) for (const pt of q.pts) pts.push(pt);
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const pad = 70, bw = Math.max(260, x1 - x0 + pad * 2), bh = Math.max(170, y1 - y0 + pad * 2);
+  const zt = clamp(Math.min(W / bw, H / bh), 1, 2.4);
+  DEMO.z += (zt - DEMO.z) * Math.min(1, dt * (zt < DEMO.z ? 4 : 1.2)); // zoom out quickly, back in gently
+  const hw = W / 2 / DEMO.z, hh = H / 2 / DEMO.z;
+  const cx = clamp((x0 + x1) / 2, hw, W - hw), cy = clamp((y0 + y1) / 2, hh, H - hh);
+  DEMO.cx += (cx - DEMO.cx) * Math.min(1, dt * 3); DEMO.cy += (cy - DEMO.cy) * Math.min(1, dt * 3);
+  DEMO.cx = clamp(DEMO.cx, hw, W - hw); DEMO.cy = clamp(DEMO.cy, hh, H - hh);
+}
+
 // ---------- touch controls and phone-as-controller mode ----------
 const TOUCH_PAD = 9;
 const TOUCH = { on: false, mx: 0, my: 0, ax: 0, ay: 0, am: 0, btn: {} };
 const PAD = { mode: false, code: '' };
 const touchEl = $('#touch');
 function enableTouch() {
+  if (DEMO.on) return;
   TOUCH.capable = true;
   if (TOUCH.on || NET.display) return;
   TOUCH.on = true; touchEl.hidden = false; document.body.classList.add('touchy');
@@ -4151,10 +4263,11 @@ function updateCust() {
   if (document.body.classList.contains('cust') !== on) document.body.classList.toggle('cust', on);
   if (!on) { lastCust = ''; return; }
   const i = myPadSlot(), sl = i >= 0 ? G.slots[i] : null, n = joinedCount(), unl = unlockedChassis();
-  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code].join('|');
-  if (key !== lastCust) { lastCust = key; padCustEl.innerHTML = custHTML(i, sl, n, unl); }
-  if (sl) drawTankPreview(i);
+  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k].join('|');
+  if (key !== lastCust) { lastCust = key; if (sl) updateGarage(i, sl, n, unl); else { padCustEl.innerHTML = custHTML(i, sl, n, unl); PREVIEW.k = null; } }
 }
+// The garage keeps its preview window (a live demo) between changes; only the text and pickers are redrawn
+const PREVIEW = { k: null }; // a locked tank tapped just to look at it
 function custHTML(i, sl, n, unl) {
   if (!sl) {
     return `<div class="pc-wrap" style="grid-template-columns:1fr;max-width:460px;text-align:center;padding-top:8vh">
@@ -4164,31 +4277,47 @@ function custHTML(i, sl, n, unl) {
         : '<div class="pc-actions"><button type="button" class="pbtn" data-pc="join">Join the game</button></div>'}
       <div class="pc-actions" style="margin-top:10px"><button type="button" class="pbtn ghost leave" data-pc="leaveroom">Leave room</button></div></div>`;
   }
-  const k = slotChassis(i), S = CHASSIS[k];
+  return null; // joined: handled by updateGarage
+}
+function garageSkeleton() {
+  return `<div class="pc-wrap" id="pc-garage">
+    <div class="pc-left"><div class="pc-head" id="pc-head"></div>
+      <iframe id="pc-demo" title="Your tank in action" src="${location.pathname}#demo=std,0,0" tabindex="-1"></iframe>
+      <div id="pc-info"></div>
+      <div class="pc-actions" style="margin-top:10px"><button type="button" class="pbtn" data-pc="start">Start game</button><button type="button" class="pbtn ghost leave" data-pc="leaveroom">Leave room</button></div>
+    </div>
+    <div class="pc-right" id="pc-right"></div></div>`;
+}
+function updateGarage(i, sl, n, unl) {
+  if (!$('#pc-garage')) padCustEl.innerHTML = garageSkeleton();
+  const mine = slotChassis(i), show = PREVIEW.k && PREVIEW.k !== mine ? PREVIEW.k : mine, S = CHASSIS[show], locked = !unl.includes(show);
+  $('#pc-head').innerHTML = `<h2 style="color:${COLORS[sl.color][1]}">You are P${i + 1}</h2><span class="note">Room ${esc(NET.code)} · ${n}/4</span>`;
+  $('#pc-info').innerHTML = `<div class="pc-name">${S.name}${show !== mine ? ' <span class="note">(preview)</span>' : ''}</div><p class="pc-desc">${esc(S.desc || 'The all-rounder: bouncing shells and mines.')}</p>`
+    + (locked ? `<p class="pc-lock">🔒 Locked: ${S.unlock ? eliteNeed(show) : `destroy ${KILL_NEED} ${CHASSIS[show].name} tanks (${Math.min(KILLS[show] || 0, KILL_NEED)}/${KILL_NEED})`}</p>` : '');
   const sw = COLORS.map((c, ci) => `<button type="button" class="sw${ci === sl.color ? ' sel' : ''}" style="--c:${c[1]}" data-pc="color" data-v="${ci}" aria-label="${c[0]}"></button>`).join('');
   const tr = TRAILS.map((t, ti) => `<button type="button" class="pchip${ti === sl.trail ? ' sel' : ''}" data-pc="trail" data-v="${ti}">${t[1]}</button>`).join('');
   const order = [...CHASSIS_ORDER.filter(c => unl.includes(c)), ...CHASSIS_ORDER.filter(c => !unl.includes(c))];
   const tanks = order.map(c => {
     const ok = unl.includes(c), C = CHASSIS[c];
     const need = ok ? (C.elite ? 'Elite' : '') : C.unlock ? eliteNeed(c) : `${Math.min(KILLS[c] || 0, KILL_NEED)}/${KILL_NEED} kills`;
-    return `<button type="button" class="tk${c === k ? ' sel' : ''}${C.elite ? ' elite' : ''}" data-pc="tank" data-v="${c}"${ok ? '' : ' disabled'}>${ok ? '' : '🔒 '}${C.name}${need ? `<small>${need}</small>` : ''}</button>`;
+    return `<button type="button" class="tk${c === mine ? ' sel' : ''}${C.elite ? ' elite' : ''}${c === show && c !== mine ? ' peek' : ''}" data-pc="tank" data-v="${c}"${ok ? '' : ' data-locked="1"'}>${ok ? '' : '🔒 '}${C.name}${need ? `<small>${need}</small>` : ''}</button>`;
   }).join('');
-  return `<div class="pc-wrap">
-    <div class="pc-left">
-      <div class="pc-head"><h2 style="color:${COLORS[sl.color][1]}">You are P${i + 1}</h2><span class="note">Room ${esc(NET.code)} · ${n}/4</span></div>
-      <canvas id="pc-prev" width="640" height="360" aria-label="Your tank"></canvas>
-      <div class="pc-name">${S.name}</div><p class="pc-desc">${esc(S.desc || 'The all-rounder: bouncing shells and mines.')}</p>
-      <div class="pc-actions" style="margin-top:10px"><button type="button" class="pbtn" data-pc="start">Start game</button><button type="button" class="pbtn ghost leave" data-pc="leaveroom">Leave room</button></div>
-    </div>
-    <div class="pc-right">
-      <h3>Color · ${COLORS[sl.color][0]}</h3><div class="sw-row">${sw}</div>
-      <h3>Shell trail</h3><div class="chip-row">${tr}</div>
-      <h3>Tank · ${unl.length} of ${CHASSIS_ORDER.length} unlocked</h3><div class="tank-grid">${tanks}</div>
-      <p class="pc-desc" style="margin-top:8px">Unlocks are saved on this phone. Destroy 20 of an enemy type to unlock it; elite tanks unlock by reaching levels or total kills.</p>
-    </div></div>`;
+  $('#pc-right').innerHTML = `<h3>Color · ${COLORS[sl.color][0]}</h3><div class="sw-row">${sw}</div>
+    <h3>Shell trail</h3><div class="chip-row">${tr}</div>
+    <h3>Tank · ${unl.length} of ${CHASSIS_ORDER.length} unlocked</h3><div class="tank-grid">${tanks}</div>
+    <p class="pc-desc" style="margin-top:8px">Tap any tank to see it in action, even a locked one. Unlocks are saved on this phone.</p>`;
+  demoShow(show, sl.color, sl.trail);
 }
+// Tell the preview window what to show (it may still be loading; it asks again when ready)
+let demoWant = null;
+function demoShow(k, c, t) {
+  demoWant = { k, c, t };
+  const f = $('#pc-demo'); if (f && f.contentWindow) try { f.contentWindow.postMessage({ rrDemo: demoWant }, location.origin); } catch (e) {}
+}
+addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.rrDemoReady && demoWant) demoShow(demoWant.k, demoWant.c, demoWant.t); });
 padCustEl.addEventListener('click', e => {
   const b = e.target.closest('[data-pc]'); if (!b || b.disabled) return;
+  if (b.dataset.pc !== 'tank') PREVIEW.k = PREVIEW.k && b.dataset.pc === 'color' || b.dataset.pc === 'trail' ? PREVIEW.k : null;
   const i = myPadSlot(), v = b.dataset.v;
   if (navigator.vibrate) try { navigator.vibrate(8); } catch (er) {}
   switch (b.dataset.pc) {
@@ -4198,42 +4327,13 @@ padCustEl.addEventListener('click', e => {
     case 'leaveroom': armLeave(b); break;
     case 'color': if (i >= 0) setPref(i, { color: +v }); break;
     case 'trail': if (i >= 0) setPref(i, { trail: +v }); break;
-    case 'tank': if (i >= 0 && unlockedChassis().includes(v)) setPref(i, { chassis: v }); break;
+    case 'tank':
+      if (i < 0) break;
+      if (unlockedChassis().includes(v)) { PREVIEW.k = null; setPref(i, { chassis: v }); }
+      else { PREVIEW.k = v; lastCust = ''; } // locked: show it in the preview without picking it
+      break;
   }
 });
-// Live preview: your tank, in your color, sweeping its turret and firing a shell with your trail
-function drawTankPreview(i) {
-  const cvs = $('#pc-prev'); if (!cvs) return;
-  const p = cvs.getContext('2d'), w = 320, h = 180, sl = G.slots[i], k = slotChassis(i), S = CHASSIS[k];
-  const col = COLORS[sl.color][1], dark = slotDark(i), time = performance.now() / 1000;
-  p.setTransform(2, 0, 0, 2, 0, 0);
-  p.fillStyle = '#e2d3b2'; p.fillRect(0, 0, w, h);
-  p.fillStyle = 'rgba(120,90,50,.08)'; for (let x = 0; x < w; x += 20) for (let y = 0; y < h; y += 20) if ((x + y) / 20 % 2 === 0) p.fillRect(x, y, 20, 20);
-  const tx = 92, ty = h / 2, sc = 2.2, aim = Math.sin(time * .9) * .22;
-  // shell flying out of the barrel with the chosen trail
-  const ph = (time * .7) % 1, x0 = tx + Math.cos(aim) * 26 * sc, y0 = ty + Math.sin(aim) * 26 * sc;
-  const dist = ph * (w + 40 - x0), bx = x0 + Math.cos(aim) * dist, by = y0 + Math.sin(aim) * dist;
-  const kind = TRAILS[sl.trail][0];
-  for (let q = 1; q <= 14 && kind !== 'none'; q++) {
-    const d = dist - q * 9; if (d < 0) break;
-    const px = x0 + Math.cos(aim) * d, py = y0 + Math.sin(aim) * d, f = 1 - q / 15;
-    p.globalAlpha = f * .9;
-    if (kind === 'smoke') { p.fillStyle = '#9a8f80'; p.beginPath(); p.arc(px, py, 2 + q * .45, 0, TAU); p.fill(); }
-    else if (kind === 'fire') { p.fillStyle = q % 2 ? '#ff7a2e' : '#ffc24d'; p.beginPath(); p.arc(px, py + Math.sin(q * 2 + time * 20) * 1.5, 4 - q * .2, 0, TAU); p.fill(); }
-    else if (kind === 'tint') { p.fillStyle = col; p.beginPath(); p.arc(px, py, 3.5 - q * .15, 0, TAU); p.fill(); }
-    else if (kind === 'spark') { p.fillStyle = q % 2 ? '#fff3b0' : '#f2b90f'; const j = Math.sin(q * 7.3 + time * 30) * 4; p.fillRect(px - 1.5, py + j - 1.5, 3, 3); }
-    else if (kind === 'rainbow') { p.fillStyle = `hsl(${(q * 28 + time * 200) % 360},85%,55%)`; p.beginPath(); p.arc(px, py, 3.2, 0, TAU); p.fill(); }
-    else if (kind === 'bubble') { p.strokeStyle = '#6fc3ff'; p.lineWidth = 1.2; p.beginPath(); p.arc(px, py + Math.sin(q + time * 6) * 2, 2 + q * .3, 0, TAU); p.stroke(); }
-  }
-  p.globalAlpha = 1;
-  if (!S.ram && !S.pulse) { p.fillStyle = '#2b2620'; p.beginPath(); p.arc(bx, by, 3.6, 0, TAU); p.fill(); p.fillStyle = '#f1e6cf'; p.beginPath(); p.arc(bx - 1, by - 1, 1.3, 0, TAU); p.fill(); }
-  // the tank itself, drawn with the game's own tank drawing
-  const t = { x: 0, y: 0, r: R, body: 0, turret: aim, tread: time * 12, recoil: Math.max(0, 1 - ph * 6), team: 'p', slot: i, charge: 0, hit: 0, hv: 0 };
-  p.save(); p.translate(tx, ty); p.scale(sc, sc);
-  const keep = ctx; ctx = p;
-  try { drawStyledTank(t, S, col, dark, 1); } catch (er) {} finally { ctx = keep; }
-  p.restore();
-}
 function updateTouchUi() {
   updateCust();
   if (NET.display) { const playing = G.state !== 'title'; if (document.body.classList.contains('playing') !== playing) document.body.classList.toggle('playing', playing); }
@@ -4376,6 +4476,7 @@ addEventListener('pointerdown', () => {
 function frame(now) {
   const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
   G.skSig = JSON.stringify(G.skills);
+  if (DEMO.on) { demoFrame(dt); endInputFrame(); requestAnimationFrame(frame); return; }
   pollPads(); buildInputs(); touchFire(); updateTouchUi(); if (NET.display) stripLocalInputs();
   if (G.state === 'intro' && G.level > BEST.level && G.slots.some(sl => sl && isMine(sl.dev))) { const before = unlockedChassis(); BEST.level = G.level; saveBest(before); }
   if (NET.mode !== 'off') for (const dev in INP) if (INP[dev].voice) { toggleVoice(); break; }
@@ -4400,7 +4501,7 @@ function frame(now) {
 addEventListener('beforeunload', () => { try { if (NET.peer) NET.peer.destroy(); } catch (e) {} });
 if (location.hash === '#debug') window.RR_DEBUG = { G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS };
 resize(); renderNet();
-{ let again = null; try { again = sessionStorage.getItem('rr-pad'); } catch (e) {}
+if (DEMO.on) startDemo(); else { let again = null; try { again = sessionStorage.getItem('rr-pad'); } catch (e) {}
   const m = /^#pad=([A-Za-z0-9]{5})$/.exec(location.hash); if (m) startPadMode(m[1]); else if (again) startPadMode(again); else { const last = store.get('rr-last-room', ''); if (typeof last === 'string' && /^[A-Z0-9]{5}$/.test(last)) codeIn.value = last; } }
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { staticDirty = true; });

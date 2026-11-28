@@ -192,16 +192,28 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
 
   // phone garage in the TV lobby: preview, color, trail and tank picks reach the TV
   const P1 = phones[0];
-  check('phone garage shows in the lobby', await P1.evaluate(() => document.body.classList.contains('cust') && !!document.querySelector('#pc-prev') && document.querySelectorAll('#padcust .sw').length > 5));
+  check('phone garage shows in the lobby', await P1.evaluate(() => document.body.classList.contains('cust') && !!document.querySelector('#pc-demo') && document.querySelectorAll('#padcust .sw').length > 5));
   check('controller sticks are hidden while in the garage', await P1.evaluate(() => getComputedStyle(document.querySelector('#touch')).display === 'none'));
   await P1.click('#padcust .sw[data-v="5"]'); await wait(250);
   await P1.click('#padcust .pchip[data-v="4"]'); await wait(250);
   const s0 = await G(tv, () => { const s = RR_DEBUG.G.slots[0]; return [s.color, s.trail, s.chassis]; });
   check('garage color and trail picks reach the TV', s0[0] === 5 && s0[1] === 4, JSON.stringify(s0));
-  const locked = await P1.evaluate(() => [...document.querySelectorAll('#padcust .tk')].filter(b => b.disabled).length);
-  check('locked tanks are shown but cannot be picked', locked > 0);
-  const previewPainted = await P1.evaluate(() => { const c = document.querySelector('#pc-prev'), d = c.getContext('2d').getImageData(150, 150, 120, 60).data; let dark = 0; for (let k = 0; k < d.length; k += 4) if (d[k] < 90) dark++; return dark > 50; });
-  check('tank preview is drawn', previewPainted);
+  const locked = await P1.evaluate(() => document.querySelectorAll('#padcust .tk[data-locked]').length);
+  check('locked tanks are shown with what unlocks them', locked > 0);
+  // live demo in the preview window: same tank, color and trail; a locked tank can be previewed without picking it
+  const demoFrame = () => P1.frames().find(f => /#demo=/.test(f.url()));
+  const probe = async () => { const f = demoFrame(); return f ? f.evaluate(() => window.__demoProbe && window.__demoProbe()).catch(() => null) : null; };
+  check('preview shows the tank with the picked color and trail', await until(async () => { const d = await probe(); return d && d.chassis === s0[2] && d.color === 5 && d.trail === 4; }, 6000));
+  check('preview tank is using its weapon on targets', await until(async () => { const d = await probe(); return d && (d.ids.length > 0 || d.beams > 0 || d.strikes > 0); }, 6000));
+  const firstLocked = await P1.evaluate(() => { const b = document.querySelector('#padcust .tk[data-locked]'); return b && b.dataset.v; });
+  await P1.click(`#padcust .tk[data-v="${firstLocked}"]`);
+  check('tapping a locked tank previews it', await until(async () => { const d = await probe(); return d && d.chassis === firstLocked; }, 4000), firstLocked);
+  check('...without picking it', (await G(tv, () => RR_DEBUG.G.slots[0].chassis)) === s0[2] && /Locked/.test(await P1.textContent('#pc-info')));
+  const sameFrame = await P1.evaluate(() => { window.__demoEl = document.querySelector('#pc-demo'); return true; });
+  await P1.click('#padcust .sw[data-v="2"]'); await wait(400);
+  check('changing color updates the preview without reloading it', await P1.evaluate(() => document.querySelector('#pc-demo') === window.__demoEl) && await until(async () => { const d = await probe(); return d && d.color === 2; }, 3000));
+  await P1.click('#padcust .sw[data-v="5"]'); await wait(300);
+  check('demo kills never count toward unlocks', await P1.evaluate(() => !localStorage.getItem('rr-kills-v1')));
   await P1.screenshot({ path: path.join(__dirname, 'out-phone-garage.png') });
   await P1.setViewportSize({ width: 390, height: 664 }); await wait(200);
   await P1.screenshot({ path: path.join(__dirname, 'out-phone-garage-portrait.png') });
