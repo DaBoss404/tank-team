@@ -403,10 +403,19 @@ const ETYPES = {
   dcy:  { name: 'Clone',     color: '#0d9488', speed: 55, bs: 0, bounces: 0, max: 0, cd: 99, turn: 2.4, aimEvery: 1, decoy: true, pref: 280, miss: 0, err: 0 },
   pls:  { name: 'Pulse',     color: '#c2410c', speed: 48, bs: 0, bounces: 0, max: 0, cd: 99, turn: 2, aimEvery: 1, pulse: 3.2, pulseR: 110, pref: 60, miss: 0, err: 0 },
   rfl:  { name: 'Reflector', color: '#94a3b8', speed: 45, bs: 200, bounces: 1, max: 1, cd: 2.2, turn: 2.2, aimEvery: .35, smart: true, reflectP: .5, pref: 280, miss: .3, err: .12 },
+  hnt:  { name: 'Hunter',    color: '#4d7c0f', speed: 42, bs: 190, bounces: 1, max: 1, cd: 2.8, turn: 2, aimEvery: .45, smart: true, mines: 3, hunt: 38, pref: 320, miss: .35, err: .15 },
+  rwd:  { name: 'Rewind',    color: '#c084fc', speed: 55, bs: 210, bounces: 1, max: 1, cd: 2.2, turn: 2.4, aimEvery: .35, smart: true, rewind: 4, pref: 280, miss: .3, err: .12 },
+  stk:  { name: 'Sticky Bomb', color: '#fb923c', speed: 45, bs: 170, bounces: 0, max: 1, cd: 3, turn: 2, aimEvery: .4, smart: true, kind: 'sticky', pref: 300, miss: .3, err: .15 },
+  blz:  { name: 'Bulldozer', color: '#ca8a04', speed: 30, bs: 160, bounces: 0, max: 1, cd: 3.4, turn: 1.6, aimEvery: .5, smart: true, blade: true, dozer: true, pref: 30, miss: .4, err: .2 },
+  emp:  { name: 'EMP',       color: '#fde047', speed: 48, bs: 200, bounces: 1, max: 1, cd: 2.4, turn: 2.2, aimEvery: .35, smart: true, kind: 'emp', jam: 3, pref: 300, miss: .25, err: .1 },
+  smk:  { name: 'Smoke',     color: '#71717a', speed: 50, bs: 200, bounces: 1, max: 1, cd: 2.4, turn: 2.2, aimEvery: .4, smart: true, smoke: 7, pref: 260, miss: .35, err: .15 },
+  prt:  { name: 'Portal',    color: '#3b82f6', speed: 40, bs: 210, bounces: 1, max: 1, cd: 2.4, turn: 2.6, aimEvery: .4, smart: true, portal: 7, pref: 320, miss: .3, err: .12 },
+  glu:  { name: 'Glue',      color: '#86efac', speed: 45, bs: 180, bounces: 1, max: 1, cd: 2.6, turn: 2, aimEvery: .4, smart: true, kind: 'goo', wpn: 'glue', pref: 300, miss: .3, err: .15 },
+  grp:  { name: 'Grappler',  color: '#f43f5e', speed: 50, bs: 200, bounces: 1, max: 1, cd: 3, turn: 2.4, aimEvery: .35, smart: true, hook: 4, pref: 260, miss: .35, err: .15 },
   s: { name: 'Sniper',   color: '#5c6b2f', speed: 30, bs: 650, bounces: 1, max: 1, cd: 3.4, turn: 1.6, aimEvery: .45, kind: 'snipe', smart: true, charge: .6, pref: 420, miss: .15, err: .05 },
 };
 // When each enemy type can start showing up on the slot machines
-const UNLOCK = { a: 1, b: 1, c: 3, h: 4, d: 5, k: 5, e: 6, n: 6, m: 7, z: 7, f: 8, w: 8, i: 8, s: 9, v: 9, q: 10, x: 11, l: 11, g: 12, j: 13, u: 14, sie: 10, kam: 12, mag: 15, gen: 16, bur: 17, eng: 18, sal: 19, orbt: 21, dbl: 9, frz: 13, cln: 16, pls: 20, rfl: 23 };
+const UNLOCK = { a: 1, b: 1, c: 3, h: 4, d: 5, k: 5, e: 6, n: 6, m: 7, z: 7, f: 8, w: 8, i: 8, s: 9, v: 9, q: 10, x: 11, l: 11, g: 12, j: 13, u: 14, sie: 10, kam: 12, mag: 15, gen: 16, bur: 17, eng: 18, sal: 19, orbt: 21, dbl: 9, frz: 13, cln: 16, pls: 20, rfl: 23, glu: 12, emp: 14, smk: 15, grp: 17, blz: 18, stk: 20, hnt: 21, rwd: 22, prt: 24 };
 const unlockedTypes = lvl => Object.keys(UNLOCK).filter(k => lvl >= UNLOCK[k]);
 const BOSSES = [
   { name: 'Juggernaut', color: '#6b2a2a', hp: 26, speed: 34, turn: 1.6, gap: 2.1, pref: 260, attacks: ['fan', 'mines', 'fan', 'ring'] },
@@ -432,6 +441,7 @@ const ELITE_BOSSES = [
   { name: 'Inferno',       el: 'nap',  color: '#b4361e', hp: 85, speed: 40, turn: 2.2, gap: 1.7, pref: 300, attacks: ['napalm', 'fan', 'napalm', 'ring'] },
   { name: 'Rail Tyrant',   el: 'rst',  color: '#3b3b6b', hp: 85, speed: 38, turn: 2,   gap: 2,   pref: 360, warnB: 0, attacks: ['rails', 'fan', 'rails', 'mines'] },
   { name: 'Skyfall',       el: 'sfl',  color: '#3a4f8c', hp: 85, speed: 40, turn: 2.2, gap: 1.8, pref: 340, attacks: ['starfall', 'fan', 'starfall', 'ring'] },
+  { name: 'Mastermind',    el: 'hack', color: '#16a34a', hp: 85, speed: 40, turn: 2.2, gap: 1.7, pref: 320, attacks: ['emp', 'fan', 'emp', 'ring', 'mines'] },
   { name: 'Grinder',       el: 'dsc',  color: '#7c7c7c', hp: 85, speed: 42, turn: 2.2, gap: 1.7, pref: 320, attacks: ['disc', 'fan', 'disc', 'ring'] },
 ].map(b => Object.assign({ elite: true }, b));
 const isEliteBoss = lvl => lvl % 50 === 0;
@@ -663,6 +673,7 @@ const CHASSIS = {
   cln: { name: 'Clone',     desc: 'No mines. The mine button sends out a decoy that looks like you, charges the nearest enemy, shoots at it and sometimes dodges shells; enemies chase and shoot it (up to 2).', clone: true },
   pls: { name: 'Pulse',     desc: 'No gun. Fire sends out a shockwave that destroys nearby enemies and their shells.', pulse: true, cd: 14 },
   rfl: { name: 'Reflector', desc: 'Enemy shells that hit you have a 40% chance to bounce back as yours.', reflectP: .4 },
+  hnt: { name: 'Hunter',    desc: 'Your mines crawl toward the nearest enemy (one extra mine at a time). Any shell sets a mine off early.', hunt: 55, huntMines: 1 },
   orbt: { name: 'Orbiter',  desc: 'Three orbs circle you and block enemy shells. Fire launches an orb; they grow back over time.', orbs: 3 },
   u:   { name: 'Summoner', desc: 'Summons a minion tank every 6 seconds (up to 3) that fights on its own.', summon: true, minions: 3, sumT: 6 },
   z:   { name: 'Scorcher', desc: 'Hold fire to spray a short-range stream of flame.', flame: true },
@@ -690,10 +701,11 @@ const CHASSIS = {
   nap:  { name: 'Napalm',    desc: 'Elite. Shells burst into burning ground that destroys enemies who drive through it.', elite: true, wpn: 'napalm', kind: 'shell', spd: 1, bnc: 0, cd: 2, unlock: { kills: 600 } },
   rst:  { name: 'Railstorm', desc: 'Elite. Fires 3 instant rail beams in a fan.', elite: true, beam: 0, beams: 3, cd: 8.5, unlock: { level: 35 } },
   sfl:  { name: 'Starfall',  desc: 'Elite. Calls down a rain of 5 blasts around where you aim, over walls.', elite: true, starfall: true, cd: 15, unlock: { kills: 1000 } },
+  hack: { name: 'Hacker',    desc: 'Elite. Fires a hack dart that turns an enemy to your side for 8 seconds; it fights for you, then self-destructs.', elite: true, hack: true, hackT: 8, cd: 1.8, unlock: { level: 45 } },
   dsc:  { name: 'Razor Disc',desc: 'Elite. A disc that cuts through everything, speeds up on every bounce, and fires a shot at the nearest enemy each time.', elite: true, wpn: 'disc', kind: 'saw', spd: .9, bnc: 5, pierce: 99, ammo: 2, cd: 1.8, hr: 5, unlock: { level: 40 } },
   cmd:  { name: 'Plasma',    desc: 'Elite. A big plasma orb that passes through enemies and explodes where it stops.', elite: true, wpn: 'plasma', kind: 'plasma', spd: .75, bnc: -1, pierce: 99, ammo: 2, life: 2.2, cd: 2.4, hr: 6, unlock: { level: 25 } },
 };
-const CHASSIS_ORDER = ['std', 'vet', 'reb', 'iron', 'twn', 'hunt', 'spr', 'prc', 'cmd', 'thn', 'ion', 'shu', 'car', 'nap', 'rst', 'sfl', 'dsc', 'c', 'm', 's', 'h', 'f', 'v', 'x', 'z', 'q', 'k', 'w', 'g', 'j', 'n', 'l', 'i', 'u', 'sie', 'kam', 'mag', 'gen', 'bur', 'eng', 'sal', 'orbt', 'dbl', 'frz', 'cln', 'pls', 'rfl'];
+const CHASSIS_ORDER = ['std', 'vet', 'reb', 'iron', 'twn', 'hunt', 'spr', 'prc', 'cmd', 'thn', 'ion', 'shu', 'car', 'nap', 'rst', 'sfl', 'dsc', 'hack', 'c', 'm', 's', 'h', 'f', 'v', 'x', 'z', 'q', 'k', 'w', 'g', 'j', 'n', 'l', 'i', 'u', 'sie', 'kam', 'mag', 'gen', 'bur', 'eng', 'sal', 'orbt', 'dbl', 'frz', 'cln', 'pls', 'rfl', 'hnt'];
 const KILL_TANKS = CHASSIS_ORDER.filter(k => k !== 'std' && !CHASSIS[k].unlock);
 const ELITE_TANKS = CHASSIS_ORDER.filter(k => CHASSIS[k].unlock);
 let BEST = Object.assign({ level: 0, kills: 0 }, store.get('rr-best-v1', {}) || {});
@@ -813,6 +825,10 @@ const TANK_SKILLS = [
   addSk('dbl', 'dbl_bnc', 'rare', 'Double Bounce', 'Double shells bounce more.', 2, 'bnc', 0, 1, 'Extra bounces', v => '+' + v),
   addSk('frz', 'frz_time', 'common', 'Deep Freeze', 'Enemies stay frozen longer.', 3, 'freezeT', 2, .5, 'Freeze time', secs),
   addSk('frz', 'frz_area', 'rare', 'Cold Snap', 'Freeze enemies in a wider area.', 3, 'freezeR', 70, 15, 'Freeze area', v => v + 'px'),
+  addSk('hnt', 'hnt_more', 'rare', 'Bigger Pack', 'Lay even more Hunter mines at once.', 2, 'huntMines', 1, 1, 'Extra mines', v => '+' + v),
+  addSk('hnt', 'hnt_fast', 'common', 'Fast Crawlers', 'Hunter mines crawl faster.', 3, 'hunt', 55, 15, 'Crawl speed', v => v + ' px/s'),
+  addSk('hack', 'hack_time', 'rare', 'Long Hack', 'Hacked enemies fight for you longer.', 3, 'hackT', 8, 2, 'Hack time', secs),
+  rateSk('hack', 'hack_rate', 'common', 'Quick Hack', 'The Hacker fires hack darts faster.', 3),
   addSk('cln', 'cln_more', 'rare', 'Hall of Mirrors', 'Send out more decoys at once.', 2, 'decoys', 2, 1, 'Decoys at once'),
   { id: 'cln_fast', req: 'cln', rar: 'common', name: 'Quick Copy', desc: 'Send out decoys more often.', max: 3, stat: ['Decoy cooldown', n => secs(5 * Math.pow(.8, n))], mod: (c, n) => ({ dcd: 5 * Math.pow(.8, n) }) },
   pctSk('pls', 'pls_size', 'common', 'Big Wave', 'Pulses reach farther.', 3, 'pulseK', .15, 'Pulse size'),
@@ -1439,6 +1455,7 @@ function loadLevel(retry) {
   const extra = Math.round((joinedCount() - 1) * 0.7);
   for (let i = 0; i < extra && types.length; i++) types.push(types[Math.floor(Math.random() * types.length)]);
   placeEnemies(types);
+  G.portals = [];
   G.phoenix = {}; G.adren = 0; G.strikes = []; G.strikeT = 0; G.echoes = []; G.holeT = 0;
   staticDirty = true; G.state = 'intro'; G.timer = boss ? 3.2 : 2.6; G.bossKill = false;
 }
@@ -1490,6 +1507,7 @@ function startGame() {
   loadLevel(); sfx('join');
 }
 function toTitle() {
+  G.portals = [];
   G.state = 'title'; G.tanks = []; G.bullets = []; G.mines = []; G.wrecks = []; G.parts = []; G.grid = []; staticDirty = true;
 }
 
@@ -1564,8 +1582,8 @@ function shoot(t, ang, speed, bounces, kind = 'shell', o = {}) {
   const tx = t.x + Math.cos(ang) * reach - Math.sin(ang) * side, ty = t.y + Math.sin(ang) * reach + Math.cos(ang) * side;
   t.recoil = 1;
   if (bb(tx, ty)) { if (o.fx !== false) { emit({ t: 'puff', x: r1(tx), y: r1(ty), n: 5 }); sfx('pop'); } return; }
-  G.bullets.push({ id: ++G.idSeq, x: tx, y: ty, dx: Math.cos(ang), dy: Math.sin(ang), speed, bounces, owner: t, team: t.team,
-    slot: t.team === 'p' ? t.slot : -1, kind, rocket: kind === 'rocket' || kind === 'missile', life: o.life || 0, age: 0, bounced: false, alive: true, trailT: 0, pierce: o.pierce || 0, hitIds: [], base: speed, fis: o.fis || false, accel: o.accel || 0, homeP: o.homeP || 0, freeze: o.freeze || 0, home: o.home || 0, big: !!o.big, wpn: o.wpn || null, hr: o.hr || 0 });
+  G.bullets.push({ id: ++G.idSeq, x: tx, y: ty, dx: Math.cos(ang), dy: Math.sin(ang), speed, bounces, owner: t, team: o.team || t.team,
+    slot: (o.team || t.team) === 'p' ? (o.slot ?? t.slot) : -1, kind, rocket: kind === 'rocket' || kind === 'missile', life: o.life || 0, age: 0, bounced: false, alive: true, trailT: 0, pierce: o.pierce || 0, hitIds: [], base: speed, fis: o.fis || false, accel: o.accel || 0, homeP: o.homeP || 0, freeze: o.freeze || 0, home: o.home || 0, big: !!o.big, wpn: o.wpn || null, hr: o.hr || 0 });
   t.bullets++; t.lastShot = G.time;
   if (o.fx !== false && kind !== 'flame') {
     emit({ t: 'muz', x: r1(tx), y: r1(ty), a: r2(ang) });
@@ -1584,14 +1602,14 @@ function enemyFire(t) {
   } else if (S.laser) beamShot(t, ang, 0, { color: '#ff3b3b', w: 4 });
   else if (S.twinShot) { shoot(t, ang - S.twinShot, enemyShotSpeed(S), S.bounces, 'shell'); shoot(t, ang + S.twinShot, enemyShotSpeed(S), S.bounces, 'shell', { fx: false }); }
   else if (S.orbs) { if (t.orbs > 0) { t.orbs--; shoot(t, ang, enemyShotSpeed(S), S.bounces, 'orb'); } }
-  else shoot(t, ang, enemyShotSpeed(S), S.bounces, S.kind || 'shell', { fis: S.fis, accel: S.accel, homeP: S.homeP, hr: S.hr, freeze: S.freeze });
+  else shoot(t, ang, enemyShotSpeed(S), S.bounces, S.kind || 'shell', { wpn: S.wpn, fis: S.fis, accel: S.accel, homeP: S.homeP, hr: S.hr, freeze: S.freeze });
 }
 function layMine(t) {
-  const max = t.team === 'p' ? F.mines(sk('mines')) : (t.spec.mines || 0);
+  const max = t.team === 'p' ? F.mines(sk('mines')) + (chassisOf(t).huntMines || 0) : (t.spec.mines || 0);
   if (t.mines >= max) return false;
   if (G.mines.some(m => m.alive && Math.hypot(m.x - t.x, m.y - t.y) < 30)) return false;
   G.mines.push({ x: t.x, y: t.y, owner: t, team: t.team, slot: t.team === 'p' ? t.slot : -1, type: t.type || null, t: 0, fuse: 9, alive: true, beep: 0,
-    rad: t.team === 'p' ? MINE_R * F.mineSize(sk('blastr')) : MINE_R });
+    rad: t.team === 'p' ? MINE_R * F.mineSize(sk('blastr')) : MINE_R, hunt: t.team === 'p' ? (t.ally || t.half ? 0 : chassisOf(t).hunt || 0) : t.spec.hunt || 0 });
   t.mines++; sfx('mine'); return true;
 }
 function killBullet(b, fx) {
@@ -1690,6 +1708,7 @@ const lanceShot = t => beamShot(t, t.turret, chassisOf(t).lbnc || 0);
 function canHit(b, t) {
   if (t.shield > 0 || t.under) return false;
   if (b.team === 'e' && t.team === 'e') return false; // enemies never hurt each other
+  if (b.team === 'p' && t.hacked > 0 && b.wpn !== 'hack') return false; // hacked enemies are on your side for now
   if (t === b.owner && !b.bounced && b.age < .25) return false;
   if (b.team === 'p' && t.team === 'p' && !G.ff) return false;
   return true;
@@ -1876,6 +1895,7 @@ function updateAlly(t, dt, active) {
   if (steerBody(t, ai.dir, 7, dt) < .7) moveTank(t, Math.cos(ai.dir) * 85, Math.sin(ai.dir) * 85, dt);
 }
 // Hive half: one steered by the left stick/WASD, the other by the right stick/arrows; both fire on their own
+const glueK = t => G.strikes.some(z => z.glue && Math.hypot(z.x - t.x, z.y - t.y) < z.r + 4) ? .45 : 1; // Glue puddles: half speed
 function updateHalf(t, dt, active) {
   if (!active) return;
   const inp = INP[t.dev]; if (!inp) return;
@@ -1891,7 +1911,13 @@ function makeFriend(owner, x, y, kind) {
 }
 function updatePlayer(t, dt, active) {
   if (!active) return;
-  const inp = INP[t.dev]; if (!inp) return;
+  let inp = INP[t.dev]; if (!inp) return;
+  if (t.empT > 0) { t.empT -= dt; inp = Object.assign({}, inp, { fire: false, fireHeld: false }); } // EMP: gun jammed
+  if (t.pullT > 0) {
+    // Grappler hook: yanked toward the Grappler
+    t.pullT -= dt; const g = t.pullBy;
+    if (g && g.alive) { const d = dist(g, t); if (d > 52) moveTank(t, (g.x - t.x) / d * 330, (g.y - t.y) / d * 330, dt); else t.pullT = 0; } else t.pullT = 0;
+  }
   if (t.frozen > 0) { t.frozen -= dt; return; } // frozen by a Freezer
   const mag = Math.min(1, Math.hypot(inp.mx, inp.my)), ch = chassisOf(t);
   t.dashCd = (t.dashCd || 0) - dt; t.blinkCd = (t.blinkCd || 0) - dt;
@@ -1904,7 +1930,7 @@ function updatePlayer(t, dt, active) {
     if (t.dashT <= 0) dashEnd(t);
   } else if (mag > .05) {
     steerBody(t, Math.atan2(inp.my, inp.mx), 8, dt);
-    const sp = PSPEED * F.drive(sk('treads')) * (G.adren > 0 ? 1.3 : 1) * (ch.drive || 1) * (t.under ? 1.6 : 1);
+    const sp = PSPEED * F.drive(sk('treads')) * (G.adren > 0 ? 1.3 : 1) * (ch.drive || 1) * (t.under ? 1.6 : 1) * glueK(t);
     moveTank(t, inp.mx * sp, inp.my * sp, dt);
   }
   if (inp.mouseAim) t.turret = Math.atan2(kb.my - t.y, kb.mx - t.x);
@@ -1932,6 +1958,8 @@ function updatePlayer(t, dt, active) {
     if (inp.fire && t.cool <= 0 && t.orbs > 0) { t.orbs--; shoot(t, t.turret, PBS * 1.15 * F.shellSpeed(sk('speed')), F.bounces(sk('bounce')), 'orb', { pierce: god ? 99 : sk('pierce') }); t.cool = .22 * rateK; }
   } else if (ch.ram) {
     if (inp.fire && t.dashCd <= 0) { t.dashT = F.dashLen(sk('dashlen')); t.dashCd = F.dashCd(sk('dashcd')) * rateK; sfx('rev'); rumble(t.dev, .4, .3, 150); }
+  } else if (ch.hack) {
+    if (inp.fire && t.cool <= 0) { shoot(t, t.turret, PBS * 1.05 * F.shellSpeed(sk('speed')), 0, 'hack', { wpn: 'hack' }); t.cool = PCD * ch.cd * rateK; rumble(t.dev, .2, .3, 80); }
   } else if (ch.tesla || ch.lance || ch.beam !== undefined) {
     if (inp.fire && t.cool <= 0) {
       if (ch.tesla) teslaShot(t);
@@ -2136,7 +2164,8 @@ function mortarPoint(t, inp) {
   return [clamp(t.x + Math.cos(t.turret) * d, 20, W - 20), clamp(t.y + Math.sin(t.turret) * d, 20, H - 20)];
 }
 // A Ghost player is hidden unless it fired in the last 2 seconds or an enemy is close
-const hidden = (p, from) => { if (p.under) return true; const ch = chassisOf(p); return !!ch.stealth && G.time - (p.lastShot ?? -9) > (ch.reveal ?? 2) && (!from || dist(p, from) > 140); };
+const inSmoke = p => G.strikes.some(z => z.smoke && Math.hypot(z.x - p.x, z.y - p.y) < z.r);
+const hidden = (p, from) => { if (p.under) return true; if (from && inSmoke(p) && dist(p, from) > 80) return true; const ch = chassisOf(p); return !!ch.stealth && G.time - (p.lastShot ?? -9) > (ch.reveal ?? 2) && (!from || dist(p, from) > 140); };
 function nearestPlayer(t) {
   let best = null, bd = 1e9;
   for (const p of aliveTanks) if (p.team === 'p' && !hidden(p, t)) { const d = dist(p, t); if (d < bd) { bd = d; best = p; } }
@@ -2251,6 +2280,58 @@ function updateEnemy(t, dt, active) {
   if (!active) return;
   const S = t.spec, ai = t.ai, target = nearestPlayer(t);
   if (t.frozen > 0) { t.frozen -= dt; return; }
+  if (t.hacked > 0) { updateHacked(t, dt); return; }
+  if (S.rewind) {
+    // Rewind: remembers where it was; when a shell is about to hit it (or now and then), it jumps back 3 seconds
+    ai.histT = (ai.histT || 0) - dt;
+    if (ai.histT <= 0) { ai.histT = .1; (ai.hist = ai.hist || []).push({ x: t.x, y: t.y }); if (ai.hist.length > 30) ai.hist.shift(); }
+    ai.rwT = (ai.rwT ?? 2) - dt;
+    const back = ai.hist && ai.hist.length >= 20 ? ai.hist[0] : null;
+    t.bx = ai.rwT <= 0 && back ? back.x : 0; t.by = ai.rwT <= 0 && back ? back.y : 0;
+    if (ai.rwT <= 0 && back && Math.hypot(back.x - t.x, back.y - t.y) > 40 && tankFree(back.x, back.y)) {
+      const danger = G.bullets.some(b => b.alive && b.team === 'p' && Math.hypot(b.x - t.x, b.y - t.y) < 120 && ((t.x - b.x) * b.dx + (t.y - b.y) * b.dy) > 0 && Math.abs((t.x - b.x) * b.dy - (t.y - b.y) * b.dx) < 26);
+      ai.rwIdle = (ai.rwIdle || 0) + dt;
+      if (danger || ai.rwIdle > 6) {
+        emit({ t: 'puff', x: r1(t.x), y: r1(t.y), n: 8, z: 5 }); emit({ t: 'ring', x: r1(back.x), y: r1(back.y), c: S.color });
+        emit({ t: 'txt', x: r1(back.x), y: r1(back.y - 26), s: 'REWIND', c: S.color });
+        t.x = back.x; t.y = back.y; ai.hist = []; ai.rwT = S.rewind; ai.rwIdle = 0; t.bx = 0; t.by = 0; sfx('blinkport');
+      }
+    }
+  }
+  if (S.smoke) {
+    // Smoke: drops a smoke cloud you can't see into (and enemies can't aim at you through)
+    ai.smT = (ai.smT ?? rnd(1, 3)) - dt;
+    if (ai.smT <= 0 && target && dist(target, t) < 460) { ai.smT = S.smoke; G.strikes.push({ x: t.x, y: t.y, t: 5, team: 'e', owner: t, r: 95, smoke: true }); emit({ t: 'puff', x: r1(t.x), y: r1(t.y), n: 14, v: 80, z: 8 }); sfx('mortar'); }
+  }
+  if (S.hook) {
+    // Grappler: hooks you and yanks you over
+    const hook = G.bullets.find(b => b.alive && b.owner === t && b.kind === 'hook'), pulled = G.tanks.find(p => p.team === 'p' && p.alive && p.pullBy === t && p.pullT > 0);
+    t.gx = hook ? hook.x : pulled ? pulled.x : 0; t.gy = hook ? hook.y : pulled ? pulled.y : 0;
+    ai.hkT = (ai.hkT ?? rnd(1.5, 3)) - dt;
+    if (ai.hkT <= 0 && !hook && target && dist(target, t) < 400 && dist(target, t) > 90 && clearPath(t, target)) {
+      ai.hkT = S.hook; const a = Math.atan2(target.y - t.y, target.x - t.x); t.turret = a;
+      shoot(t, a, 430 * F.jam(sk('slow')), 0, 'hook', { life: .95, fx: false }); sfx('clank');
+    }
+  }
+  if (S.portal) {
+    // Portal: opens a blue portal in front of itself and an orange one aimed at you, then shoots through
+    ai.ptT = (ai.ptT ?? rnd(1, 2.5)) - dt;
+    if (ai.ptT <= 0 && target) {
+      ai.ptT = S.portal;
+      for (let k = 0; k < 24; k++) {
+        const a = Math.random() * TAU, ax = t.x + Math.cos(a) * 46, ay = t.y + Math.sin(a) * 46, d = rnd(150, 240), bx = target.x - Math.cos(a) * d, by = target.y - Math.sin(a) * d;
+        if (bb(ax, ay) || bx < 30 || by < 30 || bx > W - 30 || by > H - 30 || !tankFree(bx, by, 16) || !clearPath({ x: bx, y: by }, target) || !clearPath(t, { x: ax, y: ay })) continue;
+        G.portals = (G.portals || []).filter(q => q.owner !== t); G.portals.push({ owner: t, ax, ay, bx, by, a });
+        ai.ptAim = 1.4; emit({ t: 'ring', x: r1(ax), y: r1(ay), c: '#3b82f6' }); emit({ t: 'ring', x: r1(bx), y: r1(by), c: '#f97316' }); sfx('blinkport'); break;
+      }
+    }
+    const mine = (G.portals || []).find(q => q.owner === t);
+    if (mine && ai.ptAim > 0) {
+      ai.ptAim -= dt; t.turret += clamp(angDiff(mine.a, t.turret), -S.turn * 1.5 * dt, S.turn * 1.5 * dt);
+      if (Math.abs(angDiff(mine.a, t.turret)) < .05 && t.cool <= 0 && t.bullets < S.max) { shoot(t, mine.a, enemyShotSpeed(S), S.bounces, 'shell'); t.cool = S.cd * t.cdK; ai.ptAim = 0; }
+      return; // stands still to take the portal shot
+    }
+  }
   if (S.decoys) {
     // Clone: sends out look-alike decoys (up to 2)
     ai.dcT = (ai.dcT ?? .8) - dt;
@@ -2397,13 +2478,28 @@ function updateEnemy(t, dt, active) {
   }
   const off = steerBody(t, ai.dir, 5, dt);
   if (off < .7) { const v = S.speed * F.tar(sk('tar')); moveTank(t, Math.cos(ai.dir) * v, Math.sin(ai.dir) * v, dt); }
+  if (S.dozer) smashCrates(t.x + Math.cos(t.body) * (R + 8), t.y + Math.sin(t.body) * (R + 8)); // Bulldozer plows through crates
   if (S.mines) {
     ai.mineT -= dt;
     if (ai.mineT <= 0) {
-      ai.mineT = rnd(4, 8);
+      ai.mineT = S.hunt ? rnd(2.5, 4) : rnd(4, 8);
       const nearPlayer = target && dist(target, t) < 260;
-      if ((nearPlayer || Math.random() < .5) && layMine(t)) { ai.flee = 1.8; ai.fleeFrom = { x: t.x, y: t.y }; ai.moveT = 0; }
+      if ((nearPlayer || S.hunt || Math.random() < .5) && layMine(t)) { ai.flee = 1.8; ai.fleeFrom = { x: t.x, y: t.y }; ai.moveT = 0; }
     }
+  }
+}
+// A hacked enemy fights for the players until its time runs out, then self-destructs
+function updateHacked(t, dt) {
+  const S = t.spec; t.hacked -= dt;
+  if (t.hacked <= 0) { t.hacked = 0; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'SELF-DESTRUCT', c: '#4ade80' }); killTank(t, t.hackedBy && t.hackedBy.alive !== undefined ? t.hackedBy : null); return; }
+  const foe = aliveTanks.filter(e => e.alive && e.team === 'e' && e !== t && !e.hacked && !e.under).sort((a, b) => dist(a, t) - dist(b, t))[0];
+  if (!foe) return;
+  const a = Math.atan2(foe.y - t.y, foe.x - t.x);
+  t.turret += clamp(angDiff(a, t.turret), -4 * dt, 4 * dt);
+  if (S.speed && dist(foe, t) > 200) chase(t, foe, S.speed, dt);
+  if (t.cool <= 0 && t.bullets < Math.max(1, S.max || 1) && clearPath(t, foe) && Math.abs(angDiff(a, t.turret)) < .15) {
+    shoot(t, t.turret, Math.max(160, S.bs || 200), Math.min(1, S.bounces || 0), 'shell', { team: 'p', slot: t.hackedBy ? t.hackedBy.slot : 0 });
+    t.cool = Math.max(.9, S.cd || 1.5);
   }
 }
 function updateBoss(t, dt, active) {
@@ -2482,6 +2578,7 @@ function bossAttack(t, atk) {
     case 'napalm': for (let k = -1; k <= 1; k++) shoot(t, a + k * .32, 200 * slow, 0, 'shell', { fx: k === 0, wpn: 'napalm' }); break;
     case 'disc': for (let k = -1; k <= 1; k += 2) shoot(t, a + k * .35, 200 * slow, 4, 'saw', { fx: k === -1, wpn: 'disc', life: 6 }); break;
     case 'drones': bossDrones(t); t.ai.droneT = .5; break;
+    case 'emp': for (let k = -2; k <= 2; k++) shoot(t, a + k * .2, 230 * slow, 1, 'emp', { fx: k === 0 }); break;
     case 'starfall': {
       for (const tg of aliveTanks.filter(p => p.alive && p.team === 'p').slice(0, 4))
         for (let k = 0; k < 5; k++) G.strikes.push({ x: clamp(tg.x + rnd(-75, 75), 20, W - 20), y: clamp(tg.y + rnd(-75, 75), 20, H - 20), t: (1.1 + k * .15) / slow, team: 'e', owner: t });
@@ -2523,6 +2620,7 @@ function bossShellEnd(b) {
   const o = b.owner;
   switch (b.wpn) {
     case 'swarm': bossBlast(b.x, b.y, o, 30); break;
+    case 'glue': G.strikes.push({ x: b.x, y: b.y, t: 6, team: 'e', owner: o, r: 55, glue: true }); emit({ t: 'puff', x: r1(b.x), y: r1(b.y), n: 6, z: 4 }); sfx('pop'); break;
     case 'bomb': bossBlast(b.x, b.y, o, 54); break;
     case 'plasma': bossBlast(b.x, b.y, o, 66); break;
     case 'vortex': G.strikes.push({ x: b.x, y: b.y, t: .9, team: 'e', owner: o, r: 70, hole: true, mini: true }); sfx('hole'); break;
@@ -2555,7 +2653,7 @@ function separateTanks() {
         if (!pl.alive) continue;
       }
     }
-    const aFix = (a.spec && !a.spec.speed) || a.boss, bFix = (b.spec && !b.spec.speed) || b.boss;
+    const aFix = (a.spec && (!a.spec.speed || a.spec.dozer)) || a.boss, bFix = (b.spec && (!b.spec.speed || b.spec.dozer)) || b.boss; // Bulldozers shove, never get shoved
     const ka = aFix ? 0 : bFix ? 1 : .5, kb2 = bFix ? 0 : aFix ? 1 : .5;
     a.x -= nx * p * ka; a.y -= ny * p * ka; b.x += nx * p * kb2; b.y += ny * p * kb2;
     collideTank(a); collideTank(b);
@@ -2570,6 +2668,13 @@ function updateBullets(dt) {
   for (const b of G.bullets) {
     if (!b.alive) continue;
     b.age += dt;
+    if (b.stuckT !== undefined) {
+      // Sticky bomb: stuck to a wall or a tank, explodes after a short beeping fuse
+      if (b.on) { if (b.on.alive) { b.x = b.on.x + b.ox; b.y = b.on.y + b.oy; } else b.on = null; }
+      b.stuckT -= dt; b.beepT = (b.beepT || 0) - dt; if (b.beepT <= 0) { b.beepT = .3; sfx('blink'); }
+      if (b.stuckT <= 0) { bossBlast(b.x, b.y, b.owner, 52); killBullet(b, false); }
+      continue;
+    }
     if (b.life && b.age > b.life) { if (b.wpn) shellEnd(b); killBullet(b, false); if (!b.wpn) emit({ t: 'puff', x: r1(b.x), y: r1(b.y), n: 2, z: 2 }); continue; }
     if (b.wpn === 'thunder') {
       // Thunder: zaps the nearest enemy within reach every 0.2 seconds while it flies
@@ -2622,7 +2727,18 @@ function updateBullets(dt) {
       b.acc -= STEP;
       if (b.kind === 'cannon') { b.bounces = 0; if (cannonSmash(b)) { killBullet(b, false); break; } }
       const r = advance(b, STEP);
+      if (r === 'dead' && b.kind === 'sticky') { b.stuckT = 1.5; b.speed = 0; b.acc = 0; emit({ t: 'spk', x: r1(b.x), y: r1(b.y), n: 4, v: 60 }); sfx('clank'); break; }
       if (r === 'dead') { if (b.wpn) shellEnd(b); killBullet(b, !b.wpn); break; }
+      if (G.portals && G.portals.length && (b.portT || 0) <= G.time) {
+        // Portal: in one end, out of the other, same direction
+        for (const pt of G.portals) {
+          const inA = (b.x - pt.ax) ** 2 + (b.y - pt.ay) ** 2 < 196, inB = (b.x - pt.bx) ** 2 + (b.y - pt.by) ** 2 < 196;
+          if (!inA && !inB) continue;
+          const ox = inA ? pt.bx : pt.ax, oy = inA ? pt.by : pt.ay;
+          b.x = ox + b.dx * 16; b.y = oy + b.dy * 16; b.portT = G.time + .3; b.bounced = true;
+          emit({ t: 'ring', x: r1(ox), y: r1(oy), c: inA ? '#f97316' : '#3b82f6' }); sfx('blinkport'); break;
+        }
+      }
       if (r === 'bounce') {
         b.bounced = true; sfx('bounce');
         if (b.accel) b.speed = Math.min(b.team === 'p' ? 600 : 520, b.speed * (1 + b.accel));
@@ -2647,6 +2763,19 @@ function updateBullets(dt) {
         if (!t.alive) continue;
         const hr = (t.r || R) + 3 + (b.team === 'p' ? F.big(sk('big')) : 0) + (b.big ? 6 : 0) + (b.hr || 0);
         if ((t.x - b.x) ** 2 + (t.y - b.y) ** 2 < hr * hr && canHit(b, t) && !b.hitIds.includes(t.id)) {
+          if (b.team === 'e' && t.team === 'p' && (b.kind === 'emp' || b.kind === 'goo' || b.kind === 'sticky' || b.kind === 'hook')) {
+            if (b.kind === 'emp') { t.empT = (b.owner.spec && b.owner.spec.jam) || 3; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'JAMMED', c: '#fde047' }); sfx('zap'); rumble(t.dev, .3, .5, 200); killBullet(b, false); }
+            else if (b.kind === 'goo') { G.strikes.push({ x: t.x, y: t.y, t: 6, team: 'e', owner: b.owner, r: 55, glue: true }); emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'STUCK IN GLUE', c: '#86efac' }); sfx('pop'); killBullet(b, false); }
+            else if (b.kind === 'sticky') { b.stuckT = 1.5; b.on = t; b.ox = b.x - t.x; b.oy = b.y - t.y; b.speed = 0; b.acc = 0; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'BOMB STUCK!', c: '#fb923c' }); sfx('clank'); rumble(t.dev, .4, .4, 200); }
+            else { t.pullT = .8; t.pullBy = b.owner; emit({ t: 'spk', x: r1(t.x), y: r1(t.y), n: 8, v: 120 }); sfx('clank'); rumble(t.dev, .5, .3, 200); killBullet(b, false); }
+            break;
+          }
+          if (b.wpn === 'hack' && b.team === 'p' && t.team === 'e') {
+            // Hacker: the enemy changes sides for a while (bosses just take damage)
+            if (t.boss) hurtTank(t, b.owner, 2 * F.bossDmg(sk('heavy')));
+            else { t.hacked = chassisOf(b.owner).hackT || 8; t.hackedBy = b.owner; t.cool = Math.min(t.cool, .6); emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'HACKED', c: '#4ade80' }); emit({ t: 'ring', x: r1(t.x), y: r1(t.y), c: '#4ade80' }); sfx('zap'); }
+            killBullet(b, false); break;
+          }
           if (b.kind === 'ice' && b.team === 'e' && t.team === 'p') {
             // Freezer: frozen in place instead of destroyed
             t.frozen = Math.max(t.frozen || 0, b.freeze || 1.6); killBullet(b, false);
@@ -2670,7 +2799,7 @@ function updateBullets(dt) {
             t.bullets++; emit({ t: 'spk', x: r1(b.x), y: r1(b.y), n: 6, v: 120 }); sfx('bounce');
             break;
           }
-          const shielded = b.team !== t.team && (t.team === 'e' ? !!(t.spec && t.spec.shield && t.shState !== 2) : !!chassisOf(t).shield);
+          const shielded = b.team !== t.team && (t.team === 'e' ? !!(t.spec && ((t.spec.shield && t.shState !== 2) || t.spec.blade)) : !!chassisOf(t).shield);
           const arc = t.team === 'p' ? (chassisOf(t).arc || 1.05) : 1.05;
           if (shielded && b.kind !== 'cannon' && Math.abs(angDiff(Math.atan2(b.y - t.y, b.x - t.x), t.turret)) < arc) {
             // Bulwark (enemy or player): shells that hit the front shield bounce away
@@ -2754,6 +2883,7 @@ function updateAirstrikes(dt) {
     }
   }
   for (const s of G.strikes) {
+    if (s.glue || s.smoke) { s.t -= dt; if (s.t <= 0) s.done = true; continue; }
     if (s.zone) {
       // Napalm: burning ground hurts enemies inside it every quarter second
       s.t -= dt; s.tick = (s.tick || 0) - dt;
@@ -2806,6 +2936,11 @@ function updateMines(dt) {
         else m.st = .3;
       }
     }
+    if (m.hunt && m.t > 1) {
+      // Hunter mine: crawls toward the nearest tank on the other side
+      const foe = aliveTanks.filter(t => t.alive && !t.under && t.team !== m.team && !t.hacked && Math.hypot(t.x - m.x, t.y - m.y) < 520).sort((a, b) => dist(a, m) - dist(b, m))[0];
+      if (foe) { const d = dist(foe, m) || 1, v = m.hunt * dt, nx = m.x + (foe.x - m.x) / d * v, ny = m.y + (foe.y - m.y) / d * v; if (!bb(nx, m.y)) m.x = nx; if (!bb(m.x, ny)) m.y = ny; m.dir = Math.atan2(foe.y - m.y, foe.x - m.x); }
+    }
     const quick = m.team === 'p' && sk('fuse');
     if (m.t > (quick ? 0 : .8)) for (const t of aliveTanks) {
       if (t.alive && !t.under && t.team !== m.team && (t.x - m.x) ** 2 + (t.y - m.y) ** 2 < ((t.r || R) + (quick ? F.trigger(sk('fuse')) : 18)) ** 2) { explode(m); break; }
@@ -2845,6 +2980,19 @@ function simStep(dt, active) {
     else if (t.boss) updateBoss(t, edt, active); else updateEnemy(t, edt, active);
   }
   separateTanks();
+  if (G.portals && G.portals.length) {
+    G.portals = G.portals.filter(q => q.owner.alive);
+    for (const t of aliveTanks) {
+      if (!t.alive || t.boss || (t.portT || 0) > G.time) continue;
+      for (const q of G.portals) {
+        const inA = (t.x - q.ax) ** 2 + (t.y - q.ay) ** 2 < 144, inB = (t.x - q.bx) ** 2 + (t.y - q.by) ** 2 < 144;
+        if (!inA && !inB) continue;
+        const ox = (inA ? q.bx : q.ax) + Math.cos(t.body) * 24, oy = (inA ? q.by : q.ay) + Math.sin(t.body) * 24;
+        if (tankFree(ox, oy, t.r || R)) { t.x = ox; t.y = oy; t.portT = G.time + 1; emit({ t: 'ring', x: r1(ox), y: r1(oy), c: inA ? '#f97316' : '#3b82f6' }); sfx('blinkport'); }
+        break;
+      }
+    }
+  }
   if (active) updateOrbs();
   updateAirstrikes(dt);
   updateEchoes(dt);
@@ -3151,14 +3299,15 @@ function addRemoteInputs() {
 function sendSnapshot() {
   if (!Object.keys(NET.conns).length) { NET.events = []; return; }
   broadcast({ t: 'snap', ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
-    sk: G.skills, rl: G.reels, as: G.strikes.map(s => [r1(s.x), r1(s.y), r2(s.t), s.team === 'e' ? 1 : 0, s.mortar ? 1 : 0, s.hole ? 1 : 0, s.zone ? 1 : 0, r1(s.r || 0), s.mini ? 1 : 0]), rt: r2(G.reelT), sc: G.skillChoices, cur: G.cursor, nw: G.nextWave, bk: G.bossKill ? 1 : 0,
+    sk: G.skills, rl: G.reels, as: G.strikes.map(s => [r1(s.x), r1(s.y), r2(s.t), s.team === 'e' ? 1 : 0, s.mortar ? 1 : 0, s.hole ? 1 : 0, s.zone ? 1 : 0, r1(s.r || 0), s.mini ? 1 : 0, s.glue ? 1 : 0, s.smoke ? 1 : 0]),
+    pt: (G.portals || []).map(q => [r1(q.ax), r1(q.ay), r1(q.bx), r1(q.by)]), rt: r2(G.reelT), sc: G.skillChoices, cur: G.cursor, nw: G.nextWave, bk: G.bossKill ? 1 : 0,
     grid: G.grid.length ? G.grid.map(r => r.join('')).join('') : '',
     sl: G.slots.map(s => s ? [s.dev, s.kills, s.deaths, s.color, s.trail, s.chassis || 'std'] : null),
     tk: G.tanks.filter(t => t.alive).map(t => [t.id, r1(t.x), r1(t.y), r2(t.body), r2(t.turret), t.team === 'p' ? t.slot : t.type, r2(t.recoil), r2(Math.max(0, t.reveal)), r2(t.shield),
       r2(t.charge || 0), t.maxhp ? t.hp : 0, t.maxhp || 0, r2(t.hit || 0), t.armor || 0, t.shState || 0, r1(t.bx || 0), r1(t.by || 0), r2(t.hv || 0), t.ally ? (t.stat ? 4 : t.kami ? 5 : t.decoy ? 6 : 1) : t.half ? 1 + t.half : 0,
-      (t.gsh || t.bub > 0 ? 1 : 0) | (t.under ? 2 : 0) | (t.emerge ? 4 : 0) | (t.frozen > 0 ? 8 : 0), t.orbs || 0]),
+      (t.gsh || t.bub > 0 ? 1 : 0) | (t.under ? 2 : 0) | (t.emerge ? 4 : 0) | (t.frozen > 0 ? 8 : 0) | (t.hacked > 0 ? 16 : 0) | (t.empT > 0 ? 32 : 0), t.orbs || 0, r1(t.gx || 0), r1(t.gy || 0)]),
     bl: G.bullets.filter(b => b.alive).map(b => [b.id, r1(b.x), r1(b.y), r3(b.dx), r3(b.dy), b.speed, b.bounces, b.kind, b.slot, b.big ? 1 : 0]),
-    mn: G.mines.map(m => [r1(m.x), r1(m.y), m.team === 'p' ? m.slot : m.type, r2(m.t), r2(m.fuse)]),
+    mn: G.mines.map(m => [r1(m.x), r1(m.y), m.team === 'p' ? m.slot : m.type, r2(m.t), r2(m.fuse), m.hunt ? r2(m.dir || 0) : null]),
     wr: G.wrecks.map(w => [r1(w.x), r1(w.y), w.slot, r2(w.prog), r2(w.body)]),
     ev: NET.events });
   NET.events = [];
@@ -3224,7 +3373,8 @@ function applySnap(s) {
   }
   G.state = s.st; G.level = s.lvl | 0 || 1; G.lives = s.lv | 0; G.ff = !!s.ff; G.timer = +s.tm || 0; G.msg = s.msg || ''; G.layoutName = s.ln || '';
   G.skills = s.sk && typeof s.sk === 'object' ? s.sk : {}; G.reels = Array.isArray(s.rl) ? s.rl : []; G.skillChoices = Array.isArray(s.sc) ? s.sc : [];
-  G.strikes = Array.isArray(s.as) ? s.as.map(a => ({ x: a[0], y: a[1], t: a[2], team: a[3] ? 'e' : 'p', mortar: !!a[4], hole: !!a[5], zone: !!a[6], r: a[7] || (a[5] ? 120 : 0), mini: !!a[8] })) : [];
+  G.strikes = Array.isArray(s.as) ? s.as.map(a => ({ x: a[0], y: a[1], t: a[2], team: a[3] ? 'e' : 'p', mortar: !!a[4], hole: !!a[5], zone: !!a[6], r: a[7] || (a[5] ? 120 : 0), mini: !!a[8], glue: !!a[9], smoke: !!a[10] })) : [];
+  G.portals = Array.isArray(s.pt) ? s.pt.map(a => ({ ax: a[0], ay: a[1], bx: a[2], by: a[3], owner: { alive: true } })) : [];
   G.cursor = s.cur | 0; G.nextWave = Array.isArray(s.nw) ? s.nw : []; G.bossKill = !!s.bk;
   if (G.state !== 'reels' || Math.abs(G.reelT - s.rt) > .25) G.reelT = +s.rt || 0;
   const grid = s.grid || '';
@@ -3239,7 +3389,7 @@ function applySnap(s) {
     let t = old.get(a[0]);
     if (!t) t = { id: a[0], x: a[1], y: a[2], body: a[3], turret: a[4], tread: 0, trail: 0 };
     t.tx = a[1]; t.ty = a[2]; t.tb = a[3]; t.tt = a[4]; t.recoil = a[6]; t.reveal = a[7]; t.shield = a[8]; t.alive = true;
-    t.gsh = !!(a[19] & 1); t.bub = a[19] & 1; t.under = !!(a[19] & 2); t.emerge = !!(a[19] & 4); t.frozen = a[19] & 8 ? 1 : 0; t.orbs = a[20] || 0;
+    t.gsh = !!(a[19] & 1); t.bub = a[19] & 1; t.under = !!(a[19] & 2); t.emerge = !!(a[19] & 4); t.frozen = a[19] & 8 ? 1 : 0; t.hacked = a[19] & 16 ? 1 : 0; t.empT = a[19] & 32 ? 1 : 0; t.orbs = a[20] || 0; t.gx = a[21] || 0; t.gy = a[22] || 0;
     t.charge = a[9] || 0; t.hp = a[10]; t.maxhp = a[11]; t.hit = a[12] || 0; t.armor = a[13] || 0; t.shState = a[14] || 0; t.bx = a[15] || 0; t.by = a[16] || 0; t.hv = a[17] || 0;
     if (typeof a[5] === 'number') { t.team = 'p'; t.slot = a[5]; t.ally = a[18] === 1 || a[18] >= 4; t.stat = a[18] === 4; t.kami = a[18] === 5; t.decoy = a[18] === 6; t.half = a[18] === 2 || a[18] === 3 ? a[18] - 1 : 0; t.r = t.decoy ? R : t.ally || t.half ? 10 : R; }
     else if (String(a[5]).startsWith('bossE')) { t.team = 'e'; t.type = a[5]; t.boss = true; t.r = 34; t.spec = ELITE_BOSSES[+String(a[5]).slice(5)] || ELITE_BOSSES[0]; }
@@ -3253,7 +3403,7 @@ function applySnap(s) {
     b.x = a[1]; b.y = a[2]; b.dx = a[3]; b.dy = a[4]; b.speed = a[5]; b.bounces = a[6]; b.kind = a[7]; b.rocket = a[7] === 'rocket' || a[7] === 'missile'; b.slot = a[8]; b.big = !!a[9];
     return b;
   });
-  G.mines = (s.mn || []).map(a => ({ x: a[0], y: a[1], team: typeof a[2] === 'number' ? 'p' : 'e', slot: typeof a[2] === 'number' ? a[2] : -1, type: typeof a[2] === 'string' ? a[2] : null, t: a[3], fuse: a[4] }));
+  G.mines = (s.mn || []).map(a => ({ x: a[0], y: a[1], team: typeof a[2] === 'number' ? 'p' : 'e', slot: typeof a[2] === 'number' ? a[2] : -1, type: typeof a[2] === 'string' ? a[2] : null, t: a[3], fuse: a[4], hunt: a[5] !== null && a[5] !== undefined ? 1 : 0, dir: a[5] || 0 }));
   G.wrecks = (s.wr || []).map(a => ({ x: a[0], y: a[1], slot: a[2], prog: a[3], body: a[4] }));
   for (const ev of s.ev || []) applyFx(ev);
   // Keep this computer's saved look in sync with its own slots.
@@ -3680,8 +3830,20 @@ function render() {
     c.save(); c.translate(m.x, m.y); c.rotate(m.a); c.fillStyle = `rgba(70,45,20,${.2 * Math.min(1, m.life / 3)})`;
     c.fillRect(-2, -14, 4, 5); c.fillRect(-2, 9, 4, 5); c.restore();
   }
+  for (const z of G.strikes) if (z.glue) {
+    c.save(); c.globalAlpha = Math.min(1, z.t) * .55; c.fillStyle = '#86efac';
+    for (let q = 0; q < 6; q++) { const a = q * 1.05, rr = z.r * (q % 2 ? .62 : .78); c.beginPath(); c.arc(z.x + Math.cos(a) * z.r * .3, z.y + Math.sin(a) * z.r * .3, rr, 0, TAU); c.fill(); }
+    c.globalAlpha = Math.min(1, z.t) * .5; c.fillStyle = '#dcfce7'; c.beginPath(); c.arc(z.x - z.r * .25, z.y - z.r * .2, z.r * .18, 0, TAU); c.fill(); c.restore();
+  }
+  for (const q of G.portals || []) for (const [px, py, col] of [[q.ax, q.ay, '#3b82f6'], [q.bx, q.by, '#f97316']]) {
+    c.save(); c.translate(px, py); c.fillStyle = 'rgba(10,10,20,.55)'; c.beginPath(); c.ellipse(0, 0, 14, 14, 0, 0, TAU); c.fill();
+    c.strokeStyle = col; c.lineWidth = 3.5; c.beginPath(); c.arc(0, 0, 14, 0, TAU); c.stroke();
+    c.lineWidth = 2; c.globalAlpha = .8; for (let k = 0; k < 3; k++) { c.beginPath(); c.arc(0, 0, 4 + k * 3.2, G.time * (3 + k) + k, G.time * (3 + k) + k + 2.2); c.stroke(); }
+    c.restore();
+  }
   for (const m of G.mines) {
     const col = m.team === 'p' ? slotColor(m.slot) : (ETYPES[m.type] || ETYPES.d).color;
+    if (m.hunt) { c.save(); c.translate(m.x, m.y); c.rotate(m.dir || 0); c.strokeStyle = '#2b2620'; c.lineWidth = 2; for (let k = 0; k < 3; k++) { const w = Math.sin(G.time * 18 + k * 2) * 3; c.beginPath(); c.moveTo(-6 + k * 6, -8); c.lineTo(-8 + k * 6 + w, -13); c.moveTo(-6 + k * 6, 8); c.lineTo(-8 + k * 6 - w, 13); c.stroke(); } c.restore(); }
     c.fillStyle = 'rgba(40,25,10,.3)'; c.beginPath(); c.arc(m.x + 2, m.y + 3, 10, 0, TAU); c.fill();
     c.fillStyle = '#2b2620'; c.beginPath(); c.arc(m.x, m.y, 9, 0, TAU); c.fill();
     c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath(); c.arc(m.x, m.y, 8, 0, TAU); c.stroke();
@@ -3740,14 +3902,18 @@ function render() {
         c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.bx, t.by); c.stroke(); c.setLineDash([]); c.lineWidth = 2.5;
         c.beginPath(); c.arc(t.bx, t.by, 16, 0, TAU); c.stroke(); c.globalAlpha = .25; c.fillStyle = col; c.beginPath(); c.arc(t.bx, t.by, 13, 0, TAU); c.fill(); c.restore();
       }
+      if (t.empT > 0) { c.save(); c.strokeStyle = '#fde047'; c.lineWidth = 2; c.globalAlpha = .6 + .4 * Math.sin(G.time * 40); c.beginPath(); for (let k = 0; k <= 12; k++) { const a = k / 12 * TAU, rr = 21 + (k % 2 ? 4 : -2); c.lineTo(t.x + Math.cos(a) * rr, t.y + Math.sin(a) * rr); } c.stroke(); c.restore(); }
       if (t.bub > 0) { c.save(); c.strokeStyle = '#7fd6ff'; c.globalAlpha = .6; c.lineWidth = 2; c.beginPath(); c.arc(t.x, t.y, 24, 0, TAU); c.stroke(); c.globalAlpha = .1; c.fillStyle = '#7fd6ff'; c.fill(); c.restore(); }
       drawStyledTank(t, chassisOf(t), col, slotDark(t.slot), chassisOf(t).stealth ? (G.time - (t.lastShot ?? -9) > 2 || NET.mode === 'client' ? .45 : .85) : 1);
     } else {
+      if (t.gx) { c.save(); c.strokeStyle = '#3f3a33'; c.lineWidth = 3; c.setLineDash([5, 3]); c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.gx, t.gy); c.stroke(); c.restore(); } // Grappler chain
+      if (t.hacked) { c.save(); c.strokeStyle = '#4ade80'; c.lineWidth = 2.5; c.setLineDash([5, 4]); c.lineDashOffset = -G.time * 30; c.beginPath(); c.arc(t.x, t.y, (t.r || R) + 8, 0, TAU); c.stroke(); c.restore(); }
       if (t.bx) {
-        // Blinker: shimmer where it's about to appear
+        // Blinker: shimmer where it's about to appear (Rewind: where it will jump back to)
         c.save(); c.strokeStyle = t.spec.color; c.globalAlpha = .5 + .4 * Math.sin(G.time * 30); c.lineWidth = 2; c.setLineDash([4, 4]);
         c.beginPath(); c.arc(t.bx, t.by, 18, 0, TAU); c.stroke(); c.setLineDash([]); c.globalAlpha = .25; c.fillStyle = t.spec.color; c.beginPath(); c.arc(t.bx, t.by, 14, 0, TAU); c.fill(); c.restore();
       }
+      if (t.spec.blade) { c.save(); c.translate(t.x, t.y); c.rotate(t.turret); c.fillStyle = '#9ca3af'; c.strokeStyle = '#374151'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(19, -17); c.quadraticCurveTo(27, 0, 19, 17); c.lineTo(15, 17); c.quadraticCurveTo(22, 0, 15, -17); c.closePath(); c.fill(); c.stroke(); c.restore(); }
       if (t.charge > 0 && t.spec.pulse) {
         c.save(); c.strokeStyle = '#ff7a2e'; c.globalAlpha = .3 + .5 * (1 - t.charge / .7); c.lineWidth = 3; c.setLineDash([6, 5]);
         c.beginPath(); c.arc(t.x, t.y, t.spec.pulseR, 0, TAU); c.stroke(); c.restore();
@@ -3779,6 +3945,11 @@ function render() {
   }
   for (const b of G.bullets) {
     c.fillStyle = 'rgba(40,25,10,.25)';
+    if (b.kind === 'emp') { c.save(); c.translate(b.x, b.y); c.fillStyle = '#1e3a8a'; c.beginPath(); c.arc(0, 0, 5, 0, TAU); c.fill(); c.strokeStyle = '#fde047'; c.lineWidth = 1.6; c.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + G.time * 12; c.moveTo(Math.cos(a) * 4, Math.sin(a) * 4); c.lineTo(Math.cos(a) * 8, Math.sin(a) * 8); } c.stroke(); c.restore(); continue; }
+    if (b.kind === 'goo') { c.fillStyle = '#4ade80'; c.beginPath(); c.arc(b.x, b.y, 6, 0, TAU); c.fill(); c.fillStyle = '#dcfce7'; c.beginPath(); c.arc(b.x - 2, b.y - 2, 2, 0, TAU); c.fill(); continue; }
+    if (b.kind === 'sticky') { const stuck = !b.speed, on = stuck && Math.sin(G.time * 24) > 0; c.fillStyle = '#2b2620'; c.beginPath(); c.arc(b.x, b.y, 6, 0, TAU); c.fill(); c.fillStyle = on ? '#ff3b2f' : '#fb923c'; c.beginPath(); c.arc(b.x, b.y, 3.4, 0, TAU); c.fill(); if (stuck) { c.strokeStyle = '#fb923c'; c.lineWidth = 1.5; c.beginPath(); c.arc(b.x, b.y, 9 + 3 * Math.sin(G.time * 12), 0, TAU); c.stroke(); } continue; }
+    if (b.kind === 'hook') { c.save(); c.translate(b.x, b.y); c.rotate(Math.atan2(b.dy, b.dx)); c.strokeStyle = '#d1d5db'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-4, 0); c.lineTo(5, 0); c.moveTo(5, 0); c.lineTo(0, -5); c.moveTo(5, 0); c.lineTo(0, 5); c.stroke(); c.restore(); continue; }
+    if (b.kind === 'hack') { c.save(); c.translate(b.x, b.y); c.rotate(G.time * 8); c.fillStyle = '#4ade80'; c.strokeStyle = '#14532d'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(0, -6); c.lineTo(5, 0); c.lineTo(0, 6); c.lineTo(-5, 0); c.closePath(); c.fill(); c.stroke(); c.restore(); continue; }
     if (b.kind === 'saw' || b.kind === 'boomer') {
       c.save(); c.translate(b.x, b.y); c.rotate(G.time * 18);
       c.fillStyle = 'rgba(40,25,10,.25)'; c.beginPath(); c.arc(3, 4, 8, 0, TAU); c.fill();
@@ -3868,7 +4039,13 @@ function render() {
     c.fillStyle = slotColor(t.slot); c.globalAlpha = .35; c.beginPath(); c.arc(ox, oy, 8, 0, TAU); c.fill();
     c.globalAlpha = 1; c.fillStyle = '#fff8e6'; c.beginPath(); c.arc(ox, oy, 4, 0, TAU); c.fill();
   }
+  for (const z of G.strikes) if (z.smoke) {
+    c.save(); const k = Math.min(1, z.t, (5 - z.t) * 3 + .2);
+    for (let q = 0; q < 9; q++) { const a = q * 2.3 + G.time * .3, rr = z.r * (.25 + .5 * ((q * .37) % 1)); c.globalAlpha = .82 * k; c.fillStyle = q % 2 ? '#a8a29e' : '#d6d3d1'; c.beginPath(); c.arc(z.x + Math.cos(a) * rr * .6, z.y + Math.sin(a) * rr * .6, z.r * .45, 0, TAU); c.fill(); }
+    c.restore();
+  }
   for (const s of G.strikes) {
+    if (s.glue || s.smoke) continue;
     if (s.zone) {
       c.save(); c.globalAlpha = Math.min(1, s.t) * .5; c.fillStyle = '#ff7a2e'; c.beginPath(); c.arc(s.x, s.y, s.r, 0, TAU); c.fill();
       c.globalAlpha = Math.min(1, s.t) * .8; c.globalCompositeOperation = 'lighter';

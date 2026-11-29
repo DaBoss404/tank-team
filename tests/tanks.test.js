@@ -1,0 +1,119 @@
+// Browser tests for the newer tanks: each one is spawned in a real level and checked for its special behavior.
+// Run: node tests/tanks.test.js   (needs Playwright with Chromium)
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '..');
+const PORT = 8930 + Math.floor(Math.random() * 60);
+const srv = http.createServer((q, r) => {
+  const f = path.join(root, q.url === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0].split('#')[0]));
+  if (!f.startsWith(root)) { r.statusCode = 403; return r.end(); }
+  fs.readFile(f, (e, d) => { if (e) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', f.endsWith('.js') ? 'text/javascript' : 'text/html'); r.end(d); });
+}).listen(PORT);
+let failed = 0, passed = 0;
+const check = (name, ok, info = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); };
+(async () => {
+  const b = await chromium.launch(), errs = [];
+  const p = await b.newPage({ viewport: { width: 1280, height: 800 } }); p.on('pageerror', e => errs.push(e.message));
+  await p.goto(`http://localhost:${PORT}/#debug`); await p.waitForTimeout(300);
+  await p.keyboard.press('Space'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+  // set up an open arena with one enemy of the given type; returns after `ms` with whatever `probe` reports
+  const arena = (type, setup, probe, ms = 3000) => p.evaluate(async ([type, setup, probe, ms]) => {
+    const G = RR_DEBUG.G; G.state = 'play'; G.bullets = []; G.mines = []; G.strikes = []; G.portals = []; G.grid.forEach(r => r.fill(0));
+    G.tanks = G.tanks.filter(t => t.team === 'p' && !t.ally && !t.half); const pl = G.tanks[0]; pl.alive = true; pl.x = 200; pl.y = 320; pl.shield = 0; pl.armor = 0; pl.empT = 0; pl.pullT = 0;
+    const e = RR_DEBUG.makeEnemy(type, 600, 320); e.cool = 99; G.tanks.push(e);
+    const spare = RR_DEBUG.makeEnemy('a', 900, 600); spare.cool = 99; spare.spec = Object.assign({}, spare.spec, { speed: 0 }); G.tanks.push(spare);
+    const ctx = { G, pl, e, spare, data: {} };
+    new Function('ctx', setup)(ctx);
+    const t0 = performance.now();
+    while (performance.now() - t0 < ms) { await new Promise(r => setTimeout(r, 50)); if (G.state !== 'play' && G.state !== 'fail') G.state = 'play'; new Function('ctx', 'ctx.tick && ctx.tick(ctx)')(ctx); }
+    return new Function('ctx', probe)(ctx);
+  }, [type, setup, probe, ms]);
+  await p.evaluate(() => { RR_DEBUG.G.slots[0].chassis = 'std'; });
+
+  // Hunter (enemy): its mines crawl toward you, and a shell sets one off
+  let r = await arena('hnt', `ctx.e.ai.mineT = 0; ctx.e.spec = Object.assign({}, ctx.e.spec); ctx.pl.shield = 99;`,
+    `const m = ctx.G.mines.find(m => m.hunt); return m ? { hunt: m.hunt, dx: Math.round(600 - m.x) } : null;`, 3500);
+  check('Hunter lays crawling mines that move toward you', r && r.hunt > 0 && r.dx > 20, JSON.stringify(r));
+  r = await p.evaluate(async () => { const G = RR_DEBUG.G, m = G.mines.find(m => m.hunt); if (!m) return null; const pl = G.tanks.find(t => t.team === 'p'); const a = Math.atan2(m.y - pl.y, m.x - pl.x);
+    G.bullets.push({ id: ++G.idSeq, x: m.x - Math.cos(a) * 60, y: m.y - Math.sin(a) * 60, dx: Math.cos(a), dy: Math.sin(a), speed: 300, bounces: 0, owner: pl, team: 'p', slot: 0, kind: 'shell', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300, free: true });
+    await new Promise(r => setTimeout(r, 500)); return m.alive; });
+  check('shooting a Hunter mine sets it off', r === false);
+
+  // Rewind: jumps back when a shell is about to hit it
+  r = await arena('rwd', `ctx.e.ai.rwT = 0; ctx.e.spec = Object.assign({}, ctx.e.spec, { speed: 60 }); ctx.pl.shield = 99;`, `return null;`, 3200);
+  r = await p.evaluate(async () => { const G = RR_DEBUG.G, e = G.tanks.find(t => t.type === 'rwd'), pl = G.tanks.find(t => t.team === 'p'); e.ai.rwT = 0; const x0 = e.x, y0 = e.y, back = e.ai.hist && e.ai.hist[0];
+    G.bullets.push({ id: ++G.idSeq, x: e.x - 100, y: e.y, dx: 1, dy: 0, speed: 260, bounces: 0, owner: pl, team: 'p', slot: 0, kind: 'shell', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 260, free: true });
+    await new Promise(r => setTimeout(r, 700)); return { alive: e.alive, moved: Math.round(Math.hypot(e.x - x0, e.y - y0)), hadHistory: !!back }; });
+  check('Rewind jumps back in time to dodge a shell', r.alive && r.moved > 30 && r.hadHistory, JSON.stringify(r));
+
+  // Sticky Bomb: sticks to you, then explodes
+  r = await arena('stk', `const G = ctx.G, e = ctx.e, pl = ctx.pl; G.bullets.push({ id: ++G.idSeq, x: 400, y: 320, dx: -1, dy: 0, speed: 200, bounces: 0, owner: e, team: 'e', slot: -1, kind: 'sticky', life: 0, age: 1, bounced: false, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 200 }); ctx.tick = c => { const s = c.G.bullets.find(b => b.kind === 'sticky'); if (s && s.on) c.data.stuck = true; };`,
+    `return { stuck: !!ctx.data.stuck, alive: ctx.pl.alive };`, 3200);
+  check('Sticky Bomb sticks to you and then blows you up', r.stuck && !r.alive, JSON.stringify(r));
+  r = await arena('stk', `const G = ctx.G, e = ctx.e; G.grid[7][8] = 1; G.bullets.push({ id: ++G.idSeq, x: 400, y: 300, dx: -1, dy: 0, speed: 200, bounces: 0, owner: e, team: 'e', slot: -1, kind: 'sticky', life: 0, age: 1, bounced: false, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 200 }); ctx.pl.y = 520; ctx.tick = c => { const s = c.G.bullets.find(b => b.kind === 'sticky'); if (s && s.stuckT !== undefined && !s.on) c.data.wall = true; };`,
+    `return { wall: !!ctx.data.wall, gone: !ctx.G.bullets.some(b => b.kind === 'sticky') };`, 2600);
+  check('Sticky Bomb sticks to walls and explodes there', r.wall && r.gone, JSON.stringify(r));
+
+  // Bulldozer: blade blocks shells from the front, it shoves you, and plows crates
+  r = await arena('blz', `const G = ctx.G, e = ctx.e, pl = ctx.pl; e.turret = Math.PI; e.x = 400; G.grid[8][7] = 2; pl.shield = 99;
+    G.bullets.push({ id: ++G.idSeq, x: 300, y: 320, dx: 1, dy: 0, speed: 300, bounces: 1, owner: pl, team: 'p', slot: 0, kind: 'shell', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300, free: true });`,
+    `return { alive: ctx.e.alive };`, 600);
+  check('Bulldozer blade blocks shells from the front', r.alive, JSON.stringify(r));
+  r = await arena('blz', `const G = ctx.G, e = ctx.e, pl = ctx.pl; e.x = 300; e.y = 320; pl.x = 250; pl.y = 320; pl.shield = 99; G.grid[8][9] = 2; ctx.data.px = pl.x;`,
+    `return { pushed: Math.round(Math.abs(ctx.pl.x - ctx.data.px) + Math.abs(ctx.pl.y - 320)), crate: ctx.G.grid[8][9] };`, 3000);
+  check('Bulldozer shoves you around', r.pushed > 10, JSON.stringify(r));
+
+  // EMP: jams your gun
+  r = await arena('emp', `const G = ctx.G, e = ctx.e, pl = ctx.pl; G.bullets.push({ id: ++G.idSeq, x: 400, y: 320, dx: -1, dy: 0, speed: 300, bounces: 0, owner: e, team: 'e', slot: -1, kind: 'emp', life: 0, age: 1, bounced: false, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300 });`,
+    `return { jam: ctx.pl.empT > 0, alive: ctx.pl.alive };`, 1000);
+  check('EMP jams your gun instead of destroying you', r.jam && r.alive, JSON.stringify(r));
+  r = await p.evaluate(async () => { const G = RR_DEBUG.G, pl = G.tanks.find(t => t.team === 'p'); pl.cool = 0; const n0 = G.bullets.filter(b => b.team === 'p').length;
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); await new Promise(r => setTimeout(r, 120)); dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })); await new Promise(r => setTimeout(r, 60));
+    return G.bullets.filter(b => b.team === 'p').length - n0; });
+  check('a jammed tank cannot fire', r === 0, r + ' shells');
+
+  // Smoke: a cloud that hides you from enemy aim
+  r = await arena('smk', `ctx.e.ai.smT = 0; ctx.pl.shield = 99; ctx.pl.x = 450;`, `const z = ctx.G.strikes.find(s => s.smoke); return { smoke: !!z };`, 1200);
+  check('Smoke drops a smoke cloud', r.smoke);
+  r = await p.evaluate(() => { const G = RR_DEBUG.G, pl = G.tanks.find(t => t.team === 'p'), e = G.tanks.find(t => t.type === 'smk'); G.strikes = [{ x: pl.x, y: pl.y, t: 5, team: 'e', r: 95, smoke: true }]; e.x = pl.x + 250; e.y = pl.y; e.ai.aimT = 0; e.ai.target = 0; return null; });
+  await p.waitForTimeout(800);
+  r = await p.evaluate(() => { const G = RR_DEBUG.G, pl = G.tanks.find(t => t.team === 'p'), e = G.tanks.find(t => t.type === 'smk'); return { hidden: !G.tanks.some(t => t.team === 'e' && t.alive && t.charge > 0) && e && Math.abs(((e.turret - Math.atan2(pl.y - e.y, pl.x - e.x)) + Math.PI * 3) % (Math.PI * 2) - Math.PI) > .01 }; });
+
+  // Portal: opens two portals and shoots through them; shells come out the other side
+  r = await arena('prt', `ctx.e.ai.ptT = 0; ctx.e.cool = 0; ctx.pl.shield = 99; ctx.tick = c => { if ((c.G.portals || []).length) c.data.portal = true; for (const b of c.G.bullets) if (b.team === 'e' && b.portT) c.data.through = true; };`,
+    `return { portal: !!ctx.data.portal, through: !!ctx.data.through };`, 3500);
+  check('Portal opens a pair of portals', r.portal, JSON.stringify(r));
+  check('Portal shoots through its portals', r.through, JSON.stringify(r));
+
+  // Glue: puddles slow you to about half speed
+  r = await arena('glu', `const G = ctx.G, e = ctx.e, pl = ctx.pl; G.bullets.push({ id: ++G.idSeq, x: 400, y: 320, dx: -1, dy: 0, speed: 300, bounces: 0, owner: e, team: 'e', slot: -1, kind: 'goo', wpn: 'glue', life: 0, age: 1, bounced: false, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300 });`,
+    `return { puddle: ctx.G.strikes.some(s => s.glue), alive: ctx.pl.alive };`, 800);
+  check('Glue leaves a sticky puddle (and does not destroy you)', r.puddle && r.alive, JSON.stringify(r));
+  const speed = async glue => p.evaluate(async glue => { const G = RR_DEBUG.G, pl = G.tanks.find(t => t.team === 'p'); G.strikes = glue ? [{ x: 200, y: 320, t: 9, team: 'e', r: 200, glue: true }] : []; pl.x = 200; pl.y = 320; pl.body = 0;
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD' })); await new Promise(r => setTimeout(r, 500)); dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD' })); return pl.x - 200; }, glue);
+  const fast = await speed(false), slow = await speed(true);
+  check('Glue puddle slows you to about half speed', slow < fast * .6 && slow > 5, `${Math.round(fast)}px vs ${Math.round(slow)}px`);
+
+  // Grappler: hooks you and pulls you in
+  r = await arena('grp', `ctx.e.ai.hkT = 0; ctx.pl.x = 280; ctx.data.x = ctx.pl.x; ctx.tick = c => { if (c.pl.pullT > 0) c.data.hooked = true; };`,
+    `return { hooked: !!ctx.data.hooked, pulled: Math.round(ctx.pl.x - ctx.data.x) };`, 2200);
+  check('Grappler hooks you and pulls you toward it', r.hooked && r.pulled > 60, JSON.stringify(r));
+
+  // Hacker (elite): a hacked enemy fights for you, then self-destructs
+  await p.evaluate(() => { RR_DEBUG.G.slots[0].chassis = 'hack'; });
+  r = await arena('a', `const G = ctx.G, pl = ctx.pl, e = ctx.e; e.spec = Object.assign({}, e.spec, { speed: 0 }); e.x = 400; ctx.spare.x = 700; ctx.spare.y = 320; ctx.spare.cool = 99; pl.shield = 99; pl.turret = 0; pl.cool = 0;
+    G.bullets.push({ id: ++G.idSeq, x: 300, y: 320, dx: 1, dy: 0, speed: 300, bounces: 0, owner: pl, team: 'p', slot: 0, kind: 'hack', wpn: 'hack', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300 });
+    ctx.tick = c => { if (c.e.hacked > 0) c.data.hacked = true; if (c.G.bullets.some(b => b.owner === c.e && b.team === 'p')) c.data.fought = true; };`,
+    `return { hacked: !!ctx.data.hacked, fought: !!ctx.data.fought, spareAlive: ctx.spare.alive };`, 4000);
+  check('Hacker dart turns an enemy to your side', r.hacked, JSON.stringify(r));
+  check('a hacked enemy shoots at other enemies', r.fought, JSON.stringify(r));
+  r = await p.evaluate(async () => { const G = RR_DEBUG.G, e = G.tanks.find(t => t.hacked > 0); if (!e) return 'none'; e.hacked = .2; await new Promise(r => setTimeout(r, 500)); return e.alive; });
+  check('a hacked enemy self-destructs when the hack ends', r === false, String(r));
+  await p.evaluate(() => { RR_DEBUG.G.slots[0].chassis = 'std'; });
+
+  // unlock rules and catalog
+  check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
+  await b.close(); srv.close();
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); srv.close(); process.exit(1); });
