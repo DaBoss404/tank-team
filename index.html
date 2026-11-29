@@ -2164,8 +2164,7 @@ function mortarPoint(t, inp) {
   return [clamp(t.x + Math.cos(t.turret) * d, 20, W - 20), clamp(t.y + Math.sin(t.turret) * d, 20, H - 20)];
 }
 // A Ghost player is hidden unless it fired in the last 2 seconds or an enemy is close
-const inSmoke = p => G.strikes.some(z => z.smoke && Math.hypot(z.x - p.x, z.y - p.y) < z.r);
-const hidden = (p, from) => { if (p.under) return true; if (from && inSmoke(p) && dist(p, from) > 80) return true; const ch = chassisOf(p); return !!ch.stealth && G.time - (p.lastShot ?? -9) > (ch.reveal ?? 2) && (!from || dist(p, from) > 140); };
+const hidden = (p, from) => { if (p.under) return true; const ch = chassisOf(p); return !!ch.stealth && G.time - (p.lastShot ?? -9) > (ch.reveal ?? 2) && (!from || dist(p, from) > 140); };
 function nearestPlayer(t) {
   let best = null, bd = 1e9;
   for (const p of aliveTanks) if (p.team === 'p' && !hidden(p, t)) { const d = dist(p, t); if (d < bd) { bd = d; best = p; } }
@@ -2299,7 +2298,7 @@ function updateEnemy(t, dt, active) {
     }
   }
   if (S.smoke) {
-    // Smoke: drops a smoke cloud you can't see into (and enemies can't aim at you through)
+    // Smoke: drops a smoke cloud you can't see into (enemies still see you through it)
     ai.smT = (ai.smT ?? rnd(1, 3)) - dt;
     if (ai.smT <= 0 && target && dist(target, t) < 460) { ai.smT = S.smoke; G.strikes.push({ x: t.x, y: t.y, t: 5, team: 'e', owner: t, r: 95, smoke: true }); emit({ t: 'puff', x: r1(t.x), y: r1(t.y), n: 14, v: 80, z: 8 }); sfx('mortar'); }
   }

@@ -75,9 +75,9 @@ const check = (name, ok, info = '') => { if (ok) passed++; else failed++; consol
   // Smoke: a cloud that hides you from enemy aim
   r = await arena('smk', `ctx.e.ai.smT = 0; ctx.pl.shield = 99; ctx.pl.x = 450;`, `const z = ctx.G.strikes.find(s => s.smoke); return { smoke: !!z };`, 1200);
   check('Smoke drops a smoke cloud', r.smoke);
-  r = await p.evaluate(() => { const G = RR_DEBUG.G, pl = G.tanks.find(t => t.team === 'p'), e = G.tanks.find(t => t.type === 'smk'); G.strikes = [{ x: pl.x, y: pl.y, t: 5, team: 'e', r: 95, smoke: true }]; e.x = pl.x + 250; e.y = pl.y; e.ai.aimT = 0; e.ai.target = 0; return null; });
-  await p.waitForTimeout(800);
-  r = await p.evaluate(() => { const G = RR_DEBUG.G, pl = G.tanks.find(t => t.team === 'p'), e = G.tanks.find(t => t.type === 'smk'); return { hidden: !G.tanks.some(t => t.team === 'e' && t.alive && t.charge > 0) && e && Math.abs(((e.turret - Math.atan2(pl.y - e.y, pl.x - e.x)) + Math.PI * 3) % (Math.PI * 2) - Math.PI) > .01 }; });
+  r = await arena('a', `ctx.pl.shield = 99; ctx.G.strikes.push({ x: ctx.pl.x, y: ctx.pl.y, t: 9, team: 'e', r: 95, smoke: true }); ctx.e.cool = 0; ctx.e.x = 500; ctx.tick = c => { c.e.cool = Math.min(c.e.cool, .3); if (c.G.bullets.some(b => b.team === 'e')) c.data.shot = true; };`,
+    `return { shot: !!ctx.data.shot };`, 2500);
+  check('enemies still aim and shoot at you inside smoke', r.shot, JSON.stringify(r));
 
   // Portal: opens two portals and shoots through them; shells come out the other side
   r = await arena('prt', `ctx.e.ai.ptT = 0; ctx.e.cool = 0; ctx.pl.shield = 99; ctx.tick = c => { if ((c.G.portals || []).length) c.data.portal = true; for (const b of c.G.bullets) if (b.team === 'e' && b.portT) c.data.through = true; };`,
