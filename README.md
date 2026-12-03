@@ -14,6 +14,16 @@ The music is original and generated live in the browser: a snare-drum march that
 
 The game is a single static page (`index.html`), so any static host works (this repo deploys as-is on Vercel).
 
+## Versus
+
+Fight your friends instead of the enemy tanks. On the title screen, switch **Co-op / Versus** by clicking it, pressing **X** on the keyboard, or **X** on a controller (in TV mode, the switch is in each phone's garage). Versus needs 2 to 4 players.
+
+- Each round is a random arena with no enemy tanks; players start in different corners with a moment of shield.
+- Last tank standing wins the round; the first player to 3 round wins is the champion.
+- Every tank's real weapon and special works against other players (homing shells, lightning, drones, minions, crawling mines, beams, blasts and so on). Your own minions, turrets and Hive halves never hurt you.
+- Friendly fire is always on in Versus and goes back to your Co-op setting afterwards. There are no skills, slot machines or lives, and Versus kills never count toward tank unlocks.
+- Works locally, online and in TV mode.
+
 ## Controls
 
 | | Xbox controller | Keyboard + mouse |
@@ -68,6 +78,8 @@ Browser tests cover offline play, Host & play, and TV mode with five phones (joi
 ```bash
 node tests/tv-host.test.js
 node tests/turn-api.test.js
+node tests/tanks.test.js
+node tests/versus.test.js
 ```
 
 ## Online play
