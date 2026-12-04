@@ -16,7 +16,7 @@ let failed = 0, passed = 0;
 const check = (name, ok, info = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 5000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await wait(100); } return false; }
-const FAKE_PAD = () => { window.__pad = { index: 0, id: 'Xbox Wireless Controller', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad, null, null, null]; };
+const FAKE_PAD = () => { const mk = i => ({ index: i, id: 'Xbox Wireless Controller', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }); window.__pad = mk(0); window.__pad2 = mk(1); navigator.getGamepads = () => [window.__pad, window.__pad2, null, null]; };
 (async () => {
   const b = await chromium.launch(), errs = [];
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
@@ -74,6 +74,33 @@ const FAKE_PAD = () => { window.__pad = { index: 0, id: 'Xbox Wireless Controlle
   check('after the match, back to the title (still Versus, friendly fire restored)', await until(() => G(() => RR_DEBUG.G.state === 'title' && RR_DEBUG.G.mode === 'vs' && RR_DEBUG.G.ff === false)));
   check('Versus kills never count toward unlocks', (await p.evaluate(() => localStorage.getItem('rr-kills-v1'))) === killsBefore);
 
+  // ---------- Team mode ----------
+  const press2 = async n => { await p.evaluate(n => { window.__pad2.buttons[n] = { pressed: true, value: 1 }; }, n); await wait(120); await p.evaluate(n => { window.__pad2.buttons[n] = { pressed: false, value: 0 }; }, n); await wait(150); };
+  await p.keyboard.press('KeyX'); await wait(150);
+  check('X switches Versus to Teams', await G(() => RR_DEBUG.G.mode === 'team' && /Team Red vs Team Blue/.test(document.querySelector('#overlay').textContent)));
+  await press2(0); // a second controller joins as P3
+  const tm0 = await G(() => [0, 1, 2].map(i => document.querySelectorAll('.slot')[i].textContent.match(/Team (Red|Blue)/)?.[1]));
+  check('players start as P1 Red, P2 Blue, P3 Red', tm0.join() === 'Red,Blue,Red', tm0.join());
+  await press2(3); // Y switches P3's team
+  check('Y switches a player to the other team', await G(() => /Team Blue/.test(document.querySelectorAll('.slot')[2].textContent)));
+  await p.keyboard.press('Enter');
+  check('team match starts', await until(() => G(() => RR_DEBUG.G.vs && RR_DEBUG.G.vs.team && RR_DEBUG.G.state === 'intro')));
+  const sides = await G(() => RR_DEBUG.G.tanks.filter(t => t.team === 'p' && !t.ally).map(t => [t.slot, t.x < 480 ? 'L' : 'R']).sort().map(x => x.join(':')).join(' '));
+  check('teammates start on the same side (Red left, Blue right)', sides === '0:L 1:R 2:R', sides);
+  await until(() => G(() => RR_DEBUG.G.state === 'play'), 4000);
+  await shootAt(2, 1);
+  await wait(400);
+  check('no friendly fire: a teammate\'s shell passes through', await G(() => RR_DEBUG.G.tanks.some(t => t.team === 'p' && t.slot === 1 && t.alive)));
+  await shootAt(0, 1); await wait(500);
+  check('round goes on while a team still has a tank', await G(() => RR_DEBUG.G.state === 'play' && !RR_DEBUG.G.tanks.some(t => t.slot === 1 && t.alive)));
+  await shootAt(0, 2);
+  check('last team standing wins the round', await until(() => G(() => RR_DEBUG.G.state === 'vsround' && RR_DEBUG.G.vs.wins[0] === 1 && /Team Red wins the round/.test(document.querySelector('#overlay').textContent)), 3000));
+  await p.evaluate(() => { RR_DEBUG.G.vs.wins[0] = 2; });
+  await until(() => G(() => RR_DEBUG.G.state === 'play'), 8000);
+  await shootAt(0, 1); await shootAt(0, 2);
+  check('first team to 3 wins the match', await until(() => G(() => RR_DEBUG.G.state === 'vsover' && /Team Red wins the match/.test(document.querySelector('#overlay').textContent)), 3000));
+  await wait(1700); await p.keyboard.press('Enter'); await until(() => G(() => RR_DEBUG.G.state === 'title'));
+
   // Co-op still works
   await p.keyboard.press('KeyX'); await wait(150); await p.keyboard.press('Enter');
   check('Co-op still starts with enemy tanks', await until(() => G(() => RR_DEBUG.G.mode === 'coop' && RR_DEBUG.G.tanks.some(t => t.team === 'e')), 4000));
@@ -94,6 +121,14 @@ const FAKE_PAD = () => { window.__pad = { index: 0, id: 'Xbox Wireless Controlle
     await phones[0].click('#padcust [data-pc="mode"][data-v="vs"]');
     check('TV mode: a phone switches the game to Versus', await until(() => tv.evaluate(() => RR_DEBUG.G.mode === 'vs' && /Mode: Versus/.test(document.querySelector('#overlay').textContent))));
     check('TV mode: the other phone sees Versus too', await until(() => phones[1].evaluate(() => document.querySelector('#padcust [data-pc="mode"][data-v="vs"]').classList.contains('sel'))));
+    await phones[0].click('#padcust [data-pc="mode"][data-v="team"]');
+    check('TV mode: a phone switches to Teams; garage shows team buttons', await until(() => phones[0].evaluate(() => !!document.querySelector('#padcust [data-pc="team"]'))));
+    const t0 = await tv.evaluate(() => [RR_DEBUG.G.teams ? RR_DEBUG.G.teams[0] : 0, RR_DEBUG.G.teams ? RR_DEBUG.G.teams[1] : 1]);
+    await phones[1].click('#padcust [data-pc="team"][data-v="0"]');
+    check('TV mode: a phone switches its own team', await until(() => tv.evaluate(() => RR_DEBUG.G.teams && RR_DEBUG.G.teams[1] === 0)), JSON.stringify(t0));
+    check('TV mode: Teams will not start with everyone on one team', await (async () => { await phones[1].click('#padcust [data-pc="start"]'); await wait(400); return tv.evaluate(() => RR_DEBUG.G.state === 'title' && /Both teams need/.test(document.querySelector('#overlay').textContent)); })());
+    await phones[1].click('#padcust [data-pc="team"][data-v="1"]'); await wait(300);
+    await phones[0].click('#padcust [data-pc="mode"][data-v="vs"]'); await wait(300);
     await phones[1].click('#padcust [data-pc="start"]');
     check('TV mode: Versus match starts from a phone', await until(() => tv.evaluate(() => RR_DEBUG.G.vs && ['intro', 'play'].includes(RR_DEBUG.G.state)), 4000));
     check('TV mode: phones show the round', await until(() => phones[0].evaluate(() => /Versus round 1/.test(document.querySelector('#pad-msg').textContent)), 6000));

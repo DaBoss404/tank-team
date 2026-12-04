@@ -24,6 +24,14 @@ Fight your friends instead of the enemy tanks. On the title screen, switch **Co-
 - Friendly fire is always on in Versus and goes back to your Co-op setting afterwards. There are no skills, slot machines or lives, and Versus kills never count toward tank unlocks.
 - Works locally, online and in TV mode.
 
+### Teams
+
+Switch the mode to **Teams** (press X once more after Versus, or tap **Teams**) for Team Red vs Team Blue. P1 and P3 start on Red, P2 and P4 on Blue; switch your team on the title screen with the **Team ⇄** button on your player card, **Y** on a controller or **F** on the keyboard (in TV mode, with the **Your team** buttons in the phone garage). Both teams need at least one player, so 2v2, 2v1 and 1v1 all work.
+
+- Teammates start on the same side of the arena and each tank wears a ring in its team color.
+- No friendly fire: teammates' shells, blasts and mines never hurt each other.
+- The last team with a tank standing wins the round; the first team to 3 round wins takes the match.
+
 ## Controls
 
 | | Xbox controller | Keyboard + mouse |

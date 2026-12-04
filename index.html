@@ -1472,8 +1472,8 @@ function loadArena() {
   G.grid = L.grid; G.spawns = L.sp; G.layoutName = L.name;
   G.tanks = []; G.bullets = []; G.mines = []; G.parts = []; G.marks = []; G.wrecks = []; G.scorch = [];
   G.portals = []; G.phoenix = {}; G.adren = 0; G.strikes = []; G.strikeT = 0; G.echoes = []; G.holeT = 0;
-  const corners = vsCorners();
-  G.slots.forEach((sl, k) => { if (!sl) return; const t = spawnPlayer(k, corners[k]); t.shield = 1.8; t.armor = t.armorMax = chassisOf(t).armor || 0; t.body = t.turret = Math.atan2(H / 2 - t.y, W / 2 - t.x); });
+  const corners = vsCorners(), side = [[0, 3], [1, 2]], used = [0, 0];
+  G.slots.forEach((sl, k) => { if (!sl) return; const at = inTeam() ? corners[side[teamOf(k)][used[teamOf(k)]++ % 2]] : corners[k]; const t = spawnPlayer(k, at); t.shield = 1.8; t.armor = t.armorMax = chassisOf(t).armor || 0; t.body = t.turret = Math.atan2(H / 2 - t.y, W / 2 - t.x); });
   staticDirty = true; G.state = 'intro'; G.timer = 2.4; G.bossKill = false; G.nextWave = [];
 }
 // Spots near the four corners (P1 and P2 opposite each other), cleared of crates
@@ -1492,7 +1492,7 @@ function vsCorners() {
 }
 // The last player (slot) with a tank standing wins the round; first to 3 round wins is the champion
 function vsCheck() {
-  const alive = new Set(G.tanks.filter(t => t.alive && t.team === 'p' && !t.ally).map(t => t.slot));
+  const alive = new Set(G.tanks.filter(t => t.alive && t.team === 'p' && !t.ally).map(t => inTeam() ? teamOf(t.slot) : t.slot));
   if (alive.size > 1) return;
   const w = alive.size ? [...alive][0] : -1;
   G.vs.last = w;
@@ -1511,11 +1511,16 @@ const REEL_DONE = REEL_STOPS[2][1] + 1.3;
 const SKILL_EVERY = 3; // a solo player picks a skill after every 3rd level
 const skillsOn = () => joinedCount() <= 1 && !inVs(); // co-op runs have no skill picks (and Versus has none)
 // ---------- Versus: players fight each other ----------
-const inVs = () => G.mode === 'vs';
+const inVs = () => G.mode === 'vs' || G.mode === 'team'; // any player-vs-player mode
+const inTeam = () => G.mode === 'team';
+// Team mode: Red (0) and Blue (1); P1 and P3 start on Red, P2 and P4 on Blue
+const TEAMS = [['Red', '#e5484d'], ['Blue', '#3e7bfa']];
+const teamOf = slot => (G.teams && G.teams[slot] !== undefined ? G.teams[slot] : slot % 2);
+const rivals = (a, b) => a !== b && (!inTeam() || teamOf(a) !== teamOf(b)); // two player slots that fight each other
 // Who a player's weapons go after: enemy tanks in Co-op, every other player's tanks in Versus
-const isFoe = (owner, e) => inVs() ? !!(e && e.team === 'p' && owner && e.slot !== owner.slot) : !!(e && e.team === 'e');
+const isFoe = (owner, e) => inVs() ? !!(e && e.team === 'p' && owner && rivals(e.slot, owner.slot)) : !!(e && e.team === 'e');
 // Is shell b on the other side from tank (or shell) t?
-const opposed = (b, t) => b.team !== t.team || (inVs() && b.team === 'p' && b.slot !== t.slot);
+const opposed = (b, t) => b.team !== t.team || (inVs() && b.team === 'p' && rivals(b.slot, t.slot));
 function pickSkills() {
   const chosen = [];
   // Deeper runs and Lucky Charm make rarer tiers more likely
@@ -1544,16 +1549,24 @@ function chooseSkill(i) {
   loadLevel();
 }
 function setMode(m) {
-  if (m !== 'coop' && m !== 'vs') return;
+  if (m !== 'coop' && m !== 'vs' && m !== 'team') return;
   if (G.state !== 'title' || G.mode === m) return;
   G.mode = m; G.msg = ''; sfx('tick'); lastOv = null;
 }
+// Team mode: move a player to the other team (title screen only)
+function switchTeam(i) {
+  if (G.state !== 'title' || !inTeam() || !G.slots[i]) return;
+  G.teams = [0, 1, 2, 3].map(k => teamOf(k)); G.teams[i] = 1 - G.teams[i]; G.msg = ''; sfx('tick'); lastOv = null;
+}
+const teamCount = tm => G.slots.filter((sl, i) => sl && teamOf(i) === tm).length;
 function startGame() {
   if (!joinedCount()) return;
   if (inVs()) {
-    if (joinedCount() < 2) { G.msg = 'Versus needs at least 2 players.'; sfx('tick'); return; }
+    if (joinedCount() < 2) { G.msg = (inTeam() ? 'Team mode' : 'Versus') + ' needs at least 2 players.'; sfx('tick'); return; }
+    if (inTeam() && (!teamCount(0) || !teamCount(1))) { G.msg = 'Both teams need at least one player. Switch teams with Y / F.'; sfx('tick'); return; }
+    G.teams = [0, 1, 2, 3].map(k => teamOf(k));
     G.slots.forEach(s => { if (s) { s.kills = 0; s.deaths = 0; } });
-    G.vs = { round: 1, target: 3, wins: [0, 0, 0, 0], last: -1, champ: -1 };
+    G.vs = { round: 1, target: 3, wins: [0, 0, 0, 0], last: -1, champ: -1, team: inTeam() };
     G.vsFF = G.ff; G.ff = true; G.level = 1; G.skills = {}; G.lives = 0; G.msg = '';
     loadArena(); sfx('join'); return;
   }
@@ -1772,6 +1785,7 @@ function canHit(b, t) {
   if (t === b.owner && !b.bounced && b.age < .25) return false;
   if (b.team === 'p' && t.team === 'p' && !G.ff) return false;
   if (inVs() && b.team === 'p' && t.team === 'p' && b.slot === t.slot && b.owner !== t) return false; // your own minions, halves and turrets never hurt you
+  if (inTeam() && b.team === 'p' && t.team === 'p' && b.slot !== t.slot && teamOf(b.slot) === teamOf(t.slot)) return false; // no friendly fire between teammates
   return true;
 }
 // Bosses lose health, plated players lose their plating, everyone else is destroyed.
@@ -1819,7 +1833,7 @@ function killTank(t, killer) {
   if (t.team === 'p' && t.half && G.tanks.some(o => o !== t && o.alive && o.half && o.slot === t.slot)) { sfx('die'); rumble(t.dev, .6, .6, 300); return; }
   if (t.team === 'p') {
     const s = G.slots[t.slot]; if (s) s.deaths++;
-    if (inVs() && killer && killer.team === 'p' && killer.slot !== t.slot && G.slots[killer.slot]) { G.slots[killer.slot].kills++; rumble(killer.dev, .3, .6, 160); }
+    if (inVs() && killer && killer.team === 'p' && rivals(killer.slot, t.slot) && G.slots[killer.slot]) { G.slots[killer.slot].kills++; rumble(killer.dev, .3, .6, 160); }
     G.wrecks.push({ x: t.x, y: t.y, slot: t.slot, prog: 0, body: t.body });
     if (sk('adren')) { G.adren = F.adren(sk('adren')); emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'ADRENALINE', c: '#ff6b5e' }); }
     rumble(t.dev, 1, 1, 550); sfx('die'); shake(9);
@@ -1854,6 +1868,7 @@ function explode(m) {
     if (!t.alive || t.shield > 0) continue;
     if (Math.hypot(t.x - m.x, t.y - m.y) > MR + (t.r || R) * .3) continue;
     if (m.team === 'p' && t.team === 'p' && !G.ff) continue;
+    if (inTeam() && m.team === 'p' && t.team === 'p' && t.slot !== m.slot && teamOf(t.slot) === teamOf(m.slot)) continue; // teammates' mines are safe
     if (t.team === 'e' && m.team === 'e') continue;
     hurtTank(t, m.owner, t.boss ? 5 * F.bossDmg(sk('heavy')) : 1);
   }
@@ -2699,7 +2714,7 @@ function separateTanks() {
       const pl = a.team === 'p' ? a : b, en = a.team === 'p' ? b : a;
       if (!en.boss && (pl.ramCd || 0) <= 0) { pl.ramCd = F.ram(sk('ram')); hurtTank(en, pl, 1); emit({ t: 'spk', x: r1(en.x), y: r1(en.y), n: 10, v: 160 }); if (!en.alive) continue; }
     }
-    if (inVs() && a.team === 'p' && b.team === 'p' && a.slot !== b.slot) {
+    if (inVs() && a.team === 'p' && b.team === 'p' && rivals(a.slot, b.slot)) {
       // Versus: a Spiker's spikes destroy other players' tanks on touch
       for (const [x, y] of [[a, b], [b, a]]) if (!x.ally && !x.half && chassisOf(x).ram && y.alive && (x.spikeCd || 0) <= G.time) { x.spikeCd = G.time + .3; hurtTank(y, x, 1); emit({ t: 'spk', x: r1(y.x), y: r1(y.y), n: 10, v: 180 }); }
       if (!a.alive || !b.alive) continue;
@@ -3004,12 +3019,12 @@ function updateMines(dt) {
     }
     if (m.hunt && m.t > 1) {
       // Hunter mine: crawls toward the nearest tank on the other side
-      const foe = aliveTanks.filter(t => t.alive && !t.under && (t.team !== m.team || (inVs() && t.slot !== m.slot)) && !t.hacked && Math.hypot(t.x - m.x, t.y - m.y) < 520).sort((a, b) => dist(a, m) - dist(b, m))[0];
+      const foe = aliveTanks.filter(t => t.alive && !t.under && (t.team !== m.team || (inVs() && rivals(t.slot, m.slot))) && !t.hacked && Math.hypot(t.x - m.x, t.y - m.y) < 520).sort((a, b) => dist(a, m) - dist(b, m))[0];
       if (foe) { const d = dist(foe, m) || 1, v = m.hunt * dt, nx = m.x + (foe.x - m.x) / d * v, ny = m.y + (foe.y - m.y) / d * v; if (!bb(nx, m.y)) m.x = nx; if (!bb(m.x, ny)) m.y = ny; m.dir = Math.atan2(foe.y - m.y, foe.x - m.x); }
     }
     const quick = m.team === 'p' && sk('fuse');
     if (m.t > (quick ? 0 : .8)) for (const t of aliveTanks) {
-      if (t.alive && !t.under && (t.team !== m.team || (inVs() && t.team === 'p' && t.slot !== m.slot)) && (t.x - m.x) ** 2 + (t.y - m.y) ** 2 < ((t.r || R) + (quick ? F.trigger(sk('fuse')) : 18)) ** 2) { explode(m); break; }
+      if (t.alive && !t.under && (t.team !== m.team || (inVs() && t.team === 'p' && rivals(t.slot, m.slot))) && (t.x - m.x) ** 2 + (t.y - m.y) ** 2 < ((t.r || R) + (quick ? F.trigger(sk('fuse')) : 18)) ** 2) { explode(m); break; }
     }
   }
   G.mines = G.mines.filter(m => m.alive);
@@ -3097,7 +3112,8 @@ function update(dt) {
           if (inp.start) { if (slot < 0) slot = join(dev); if (slot >= 0) startGame(); }
         }
         if (inp.y && !inVs()) toggleFF();
-        if (inp.mode && slot >= 0) setMode(inVs() ? 'coop' : 'vs');
+        if (inp.mode && slot >= 0) setMode(G.mode === 'coop' ? 'vs' : G.mode === 'vs' ? 'team' : 'coop');
+        if (inp.y && slot >= 0 && inTeam()) switchTeam(slot);
         if (slot >= 0 && G.state === 'title') {
           const s = G.slots[slot];
           if (inp.dl || inp.dr) { applyPref(slot, { color: s.color + (inp.dr ? 1 : -1) }); sfx('tick'); }
@@ -3323,6 +3339,7 @@ function onHostData(pid, d) {
     case 'voice': p.voice = !!d.on; updateRoster(); break;
     case 'bye': try { p.conn.close(); } catch (e) {} dropPeer(pid, true); break; // left on purpose: tank and slot go away now, not held
     case 'mode': if (G.slots.some(s => s && s.dev.startsWith('r:' + pid + ':'))) setMode(d.m); break;
+    case 'team': { const s = G.slots[d.slot]; if (s && s.dev.startsWith('r:' + pid + ':')) switchTeam(d.slot); break; }
     case 'pick': if (Object.keys(p.input).length && G.slots.some(s => s && s.dev.startsWith('r:' + pid + ':'))) chooseSkill(d.i | 0); break;
   }
 }
@@ -3381,7 +3398,7 @@ function addRemoteInputs() {
 }
 function sendSnapshot() {
   if (!Object.keys(NET.conns).length) { NET.events = []; return; }
-  broadcast({ t: 'snap', md: G.mode, vs: G.vs, ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
+  broadcast({ t: 'snap', md: G.mode, vs: G.vs, tms: [0, 1, 2, 3].map(k => teamOf(k)), ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
     sk: G.skills, rl: G.reels, as: G.strikes.map(s => [r1(s.x), r1(s.y), r2(s.t), s.team === 'e' ? 1 : 0, s.mortar ? 1 : 0, s.hole ? 1 : 0, s.zone ? 1 : 0, r1(s.r || 0), s.mini ? 1 : 0, s.glue ? 1 : 0, s.smoke ? 1 : 0]),
     pt: (G.portals || []).map(q => [r1(q.ax), r1(q.ay), r1(q.bx), r1(q.by)]), rt: r2(G.reelT), sc: G.skillChoices, cur: G.cursor, nw: G.nextWave, bk: G.bossKill ? 1 : 0,
     grid: G.grid.length ? G.grid.map(r => r.join('')).join('') : '',
@@ -3448,7 +3465,7 @@ function onClientData(d) {
   }
 }
 function applySnap(s) {
-  G.mode = s.md === 'vs' ? 'vs' : 'coop'; G.vs = s.vs && typeof s.vs === 'object' ? s.vs : null;
+  G.mode = s.md === 'vs' || s.md === 'team' ? s.md : 'coop'; if (Array.isArray(s.tms)) G.teams = s.tms.map(v => v ? 1 : 0); G.vs = s.vs && typeof s.vs === 'object' ? s.vs : null;
   const hadAll = !!NET.hostAll; NET.hostAll = !!s.ua;
   if (hadAll !== NET.hostAll) {
     lastOv = null; lastCust = '';
@@ -3743,6 +3760,7 @@ ov.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   b.blur(); unlockAudio();
   if (NET.display && b.dataset.act !== 'title') return; // TV display: everything is done from the phones (except the cheat taps)
+  if (b.dataset.act === 'team') { const i = +b.dataset.slot, sl = G.slots[i]; if (sl && isMine(sl.dev)) { if (NET.mode === 'client') send({ t: 'team', slot: i }); else switchTeam(i); } return; }
   if (b.dataset.act === 'mode') { if (NET.mode === 'client') send({ t: 'mode', m: b.dataset.m }); else setMode(b.dataset.m); return; }
   if (b.dataset.act === 'padlast') { const c = store.get('rr-last-room', ''); if (c) startPadMode(c); return; }
   if (b.dataset.act === 'skill') { const i = +b.dataset.i; if (NET.mode === 'client') send({ t: 'pick', i }); else chooseSkill(i); return; }
@@ -3989,6 +4007,7 @@ function render() {
       }
       if (t.empT > 0) { c.save(); c.strokeStyle = '#fde047'; c.lineWidth = 2; c.globalAlpha = .6 + .4 * Math.sin(G.time * 40); c.beginPath(); for (let k = 0; k <= 12; k++) { const a = k / 12 * TAU, rr = 21 + (k % 2 ? 4 : -2); c.lineTo(t.x + Math.cos(a) * rr, t.y + Math.sin(a) * rr); } c.stroke(); c.restore(); }
       if (t.bub > 0) { c.save(); c.strokeStyle = '#7fd6ff'; c.globalAlpha = .6; c.lineWidth = 2; c.beginPath(); c.arc(t.x, t.y, 24, 0, TAU); c.stroke(); c.globalAlpha = .1; c.fillStyle = '#7fd6ff'; c.fill(); c.restore(); }
+      if (inTeam()) { c.save(); c.strokeStyle = TEAMS[teamOf(t.slot)][1]; c.lineWidth = 3; c.globalAlpha = .85; c.beginPath(); c.arc(t.x, t.y, (t.r || R) + 7, 0, TAU); c.stroke(); c.restore(); } // team ring
       drawStyledTank(t, chassisOf(t), col, slotDark(t.slot), chassisOf(t).stealth ? (G.time - (t.lastShot ?? -9) > 2 || NET.mode === 'client' ? .45 : .85) : 1);
     } else {
       if (t.gx) { c.save(); c.strokeStyle = '#3f3a33'; c.lineWidth = 3; c.setLineDash([5, 3]); c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.gx, t.gy); c.stroke(); c.restore(); } // Grappler chain
@@ -4255,7 +4274,7 @@ function updateHud() {
   setText(hud.room, NET.display ? 'Room ' + NET.code : '');
   setText(hud.en, inGame ? G.tanks.filter(t => t.alive && t.team === 'e').length : '–');
   setText(hud.lives, inGame && !inVs() ? G.lives : '–');
-  setText(hud.ff, G.ff ? 'Friendly fire on' : 'Friendly fire off'); setAttr(hud.ff, 'on', G.ff ? '1' : '0');
+  setText(hud.ff, inTeam() && G.state !== 'title' ? 'No friendly fire in teams' : G.ff ? 'Friendly fire on' : 'Friendly fire off'); setAttr(hud.ff, 'on', G.ff && !(inTeam() && G.state !== 'title') ? '1' : '0');
   hud.chips.forEach((chip, i) => {
     const s = G.slots[i];
     const between = G.state === 'reels' || G.state === 'skill';
@@ -4263,7 +4282,7 @@ function updateHud() {
     setAttr(chip, 'state', !s ? 'empty' : (!inGame || alive) ? 'ok' : 'down');
     const col = s ? COLORS[s.color][1] : `var(--p${i + 1})`;
     if (chip._c !== col) { chip._c = col; chip.style.setProperty('--c', col); }
-    setText(chip.lastElementChild, !s ? '–' : !inGame ? 'ready' : (!alive ? 'down · ' : '') + (inVs() && G.vs ? (G.vs.wins[i] || 0) + '★ · ' : '') + s.kills + ' KO');
+    setText(chip.lastElementChild, !s ? '–' : !inGame ? 'ready' : (!alive ? 'down · ' : '') + (inVs() && G.vs ? (G.vs.team ? TEAMS[teamOf(i)][0] + ' ' + (G.vs.wins[teamOf(i)] || 0) : G.vs.wins[i] || 0) + '★ · ' : '') + s.kills + ' KO');
   });
 }
 const BA = '<span class="btn a">A</span>', BB = '<span class="btn b">B</span>', BY = '<span class="btn y">Y</span>', ST = '<span class="k">START</span>';
@@ -4278,6 +4297,12 @@ function devLabel(dev) {
   return `${r ? r.name : 'Player'} · ${part}`;
 }
 function slotCard(i) {
+  const card = slotCardInner(i);
+  if (!inTeam() || !G.slots[i]) return card;
+  const tm = TEAMS[teamOf(i)];
+  return card.replace(/<\/div>$/, `<button type="button" class="mchip" data-act="team" data-slot="${i}" style="border-color:${tm[1]};color:${tm[1]};margin-top:6px">Team ${tm[0]} ⇄</button></div>`);
+}
+function slotCardInner(i) {
   const s = G.slots[i];
   if (!s) return `<div class="slot"><div class="pn">P${i + 1}</div><div class="dv">Press ${BA} to join</div><div class="note">or <span class="k">SPACE</span> on keyboard</div></div>`;
   const col = COLORS[s.color], tr = TRAILS[s.trail];
@@ -4294,23 +4319,33 @@ function slotCard(i) {
   }
   return `<div class="slot on" style="--c:${col[1]}"><div class="pn">P${i + 1}</div><div class="dv">${esc(devLabel(s.dev))}</div>${cust}</div>`;
 }
-const modeChips = () => `<span><button type="button" class="mchip${inVs() ? '' : ' sel'}" data-act="mode" data-m="coop">Co-op</button> <button type="button" class="mchip${inVs() ? ' sel' : ''}" data-act="mode" data-m="vs">Versus</button></span>`;
+const MODES = [['coop', 'Co-op'], ['vs', 'Versus'], ['team', 'Teams']];
+const modeChips = () => `<span>${MODES.map(([m, n]) => `<button type="button" class="mchip${G.mode === m ? ' sel' : ''}" data-act="mode" data-m="${m}">${n}</button>`).join(' ')}</span>`;
+const modeBlurb = () => inTeam() ? 'Team Red vs Team Blue, no friendly fire, first team to 3 round wins' : inVs() ? 'players fight each other, first to 3 round wins' : 'everyone fights the enemy tanks together';
 // Versus scoreboard: round wins per player
 function vsBoard() {
   if (!G.vs) return '';
+  if (G.vs.team) return `<div class="vsboard">${TEAMS.map(([n, col], tm) => `<b style="color:${col}">Team ${n}</b><span class="pips">${'●'.repeat(G.vs.wins[tm] || 0)}${'○'.repeat(Math.max(0, G.vs.target - (G.vs.wins[tm] || 0)))} <small style="color:var(--muted);letter-spacing:0">${G.slots.map((sl, i) => sl && teamOf(i) === tm ? 'P' + (i + 1) : '').filter(Boolean).join(' ')}</small></span>`).join('')}</div>`;
   return `<div class="vsboard">${G.slots.map((sl, i) => sl ? `<b style="color:${COLORS[sl.color][1]}">P${i + 1}</b><span class="pips">${'●'.repeat(G.vs.wins[i] || 0)}${'○'.repeat(Math.max(0, G.vs.target - (G.vs.wins[i] || 0)))}</span>` : '').join('')}</div>`;
 }
 function overlayHTML() {
   const ffTxt = `${BY} <span class="k">F</span> Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b>`;
   if (NET.display && G.state === 'title') return lobbyHTML();
   if (inVs() && G.vs) {
-    if (G.state === 'intro') return `<div class="panel banner"><div class="eyebrow">Versus · first to ${G.vs.target}</div><h2>Round ${G.vs.round}</h2>${vsBoard()}<div class="note">Last tank standing wins the round.</div></div>`;
+    if (G.state === 'intro') return `<div class="panel banner"><div class="eyebrow">${G.vs.team ? 'Teams' : 'Versus'} · first to ${G.vs.target}</div><h2>Round ${G.vs.round}</h2>${vsBoard()}<div class="note">Last tank standing wins the round.</div></div>`;
     if (G.state === 'vsround') {
-      const w = G.vs.last, sl = w >= 0 ? G.slots[w] : null;
+      const w = G.vs.last, sl = w >= 0 && !G.vs.team ? G.slots[w] : null;
+      if (G.vs.team) return `<div class="panel banner"><div class="eyebrow">Round ${G.vs.round}</div><h2${w >= 0 ? ` style="color:${TEAMS[w][1]}"` : ''}>${w >= 0 ? `Team ${TEAMS[w][0]} wins the round!` : 'Draw!'}</h2>${vsBoard()}</div>`;
       return `<div class="panel banner"><div class="eyebrow">Round ${G.vs.round}</div><h2${sl ? ` style="color:${COLORS[sl.color][1]}"` : ''}>${sl ? `P${w + 1} wins the round!` : 'Draw!'}</h2>${vsBoard()}</div>`;
     }
     if (G.state === 'vsover') {
-      const c = G.vs.champ, sl = G.slots[c];
+      const c = G.vs.champ, sl = G.vs.team ? null : G.slots[c];
+      if (G.vs.team) {
+        const rows = G.slots.map((x, i) => x ? `<span style="color:${COLORS[x.color][1]}">P${i + 1} · ${TEAMS[teamOf(i)][0]}</span><span>${x.kills}</span><span>${x.deaths}</span>` : '').join('');
+        return `<div class="panel banner"><div class="eyebrow">Teams · ${G.vs.round} rounds</div><h2 style="color:${TEAMS[c][1]}">Team ${TEAMS[c][0]} wins the match!</h2>${vsBoard()}
+          <div class="stats"><span class="h">Tank</span><span class="h">Kills</span><span class="h">Deaths</span>${rows}</div>
+          ${G.timer <= 0 ? `<div class="go">Press ${BA} or <span class="k">ENTER</span> for the title screen</div>` : ''}</div>`;
+      }
       const rows = G.slots.map((x, i) => x ? `<span style="color:${COLORS[x.color][1]}">P${i + 1}</span><span>${G.vs.wins[i] || 0}</span><span>${x.kills}</span>` : '').join('');
       return `<div class="panel banner"><div class="eyebrow">Versus · ${G.vs.round} rounds</div><h2${sl ? ` style="color:${COLORS[sl.color][1]}"` : ''}>${sl ? `P${c + 1} is the champion!` : 'Match over'}</h2>
         <div class="stats"><span class="h">Tank</span><span class="h">Rounds</span><span class="h">Kills</span>${rows}</div>
@@ -4334,9 +4369,9 @@ function overlayHTML() {
         ${padLast}
         ${NET.mode === 'host' ? `<div class="qr">${qrImg(NET.code)}<span class="note">Phones can be controllers: scan this code with a phone camera, then press A on the phone to join.</span></div>` : `<p class="sub">Endless co-op tank combat for up to four players. Shells bounce off walls, mines clear crates, and a destroyed tank sits out until the next level. After every level the slot machines pick the next wave, and solo players pick a skill every 3 levels. A boss arrives every 10 levels.</p>`}
         <div class="slots">${[0, 1, 2, 3].map(slotCard).join('')}</div>
-        <div class="row">${modeChips()}<span class="note"><span class="k">X</span> or ⓧ switches mode${inVs() ? ' · players fight each other, first to 3 round wins' : ' · everyone fights the enemy tanks together'}</span></div>
-        <div class="row"><span>${inVs() ? 'Friendly fire: <b>always on</b>' : ffTxt}</span><span class="note">D-pad ◀ ▶ color, ▲ ▼ trail, <span class="k">LB</span> <span class="k">RB</span> or <span class="k">Z</span> <span class="k">C</span> tank.</span></div>
-        <div class="go">${inVs() && joinedCount() < 2 ? `Versus needs 2+ players · press ${BA} to join` : joinedCount() ? `Press ${ST} or <span class="k">ENTER</span> to ${inVs() ? 'fight' : 'deploy'}` : `Press ${BA} to join`}</div>
+        <div class="row">${modeChips()}<span class="note"><span class="k">X</span> or ⓧ switches mode · ${modeBlurb()}${inTeam() ? ` · ${BY} <span class="k">F</span> switches your team` : ''}</span></div>
+        <div class="row"><span>${inTeam() ? 'Friendly fire: <b>off for teammates</b>' : inVs() ? 'Friendly fire: <b>always on</b>' : ffTxt}</span><span class="note">D-pad ◀ ▶ color, ▲ ▼ trail, <span class="k">LB</span> <span class="k">RB</span> or <span class="k">Z</span> <span class="k">C</span> tank.</span></div>
+        <div class="go">${inVs() && joinedCount() < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press ${BA} to join` : inTeam() && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams with Y / F' : joinedCount() ? `Press ${ST} or <span class="k">ENTER</span> to ${inVs() ? 'fight' : 'deploy'}` : `Press ${BA} to join`}</div>
         ${G.msg ? `<div class="warn">${esc(G.msg)}</div>` : ''}
         ${allTanksOpen() ? `<div class="note"><b>UNLOCKALL is on: every tank is unlocked${NET.mode === 'client' && !CHEAT.all ? ' (the host turned it on)' : ''}.</b></div>` : ''}
         <div class="note">Elite tanks: ${ELITE_TANKS.map(k => eliteOk(k) || allTanksOpen() ? `<b>${CHASSIS[k].name} ✓</b>` : `${CHASSIS[k].name} (${eliteNeed(k)})`).join(' · ')}</div>
@@ -4582,7 +4617,7 @@ function updateCust() {
   if (document.body.classList.contains('cust') !== on) document.body.classList.toggle('cust', on);
   if (!on) { lastCust = ''; return; }
   const i = myPadSlot(), sl = i >= 0 ? G.slots[i] : null, n = joinedCount(), unl = unlockedChassis();
-  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k, myDevKey(), G.mode].join('|');
+  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k, myDevKey(), G.mode, i >= 0 ? teamOf(i) : ''].join('|');
   if (key !== lastCust) { lastCust = key; if (sl) updateGarage(i, sl, n, unl); else { padCustEl.innerHTML = custHTML(i, sl, n, unl); PREVIEW.k = null; } }
 }
 // The garage keeps its preview window (a live demo) between changes; only the text and pickers are redrawn
@@ -4621,8 +4656,9 @@ function updateGarage(i, sl, n, unl) {
     const need = ok ? (C.elite ? 'Elite' : '') : C.unlock ? eliteNeed(c) : `${Math.min(KILLS[c] || 0, KILL_NEED)}/${KILL_NEED} kills`;
     return `<button type="button" class="tk${c === mine ? ' sel' : ''}${C.elite ? ' elite' : ''}${c === show && c !== mine ? ' peek' : ''}" data-pc="tank" data-v="${c}"${ok ? '' : ' data-locked="1"'}>${ok ? '' : '🔒 '}${C.name}${need ? `<small>${need}</small>` : ''}</button>`;
   }).join('');
-  $('#pc-right').innerHTML = `<h3>Mode</h3><div class="chip-row"><button type="button" class="pchip${inVs() ? '' : ' sel'}" data-pc="mode" data-v="coop">Co-op</button><button type="button" class="pchip${inVs() ? ' sel' : ''}" data-pc="mode" data-v="vs">Versus</button></div>
-    <p class="pc-desc">${inVs() ? 'Versus: players fight each other. First to 3 round wins.' : 'Co-op: everyone fights the enemy tanks together.'}</p>
+  $('#pc-right').innerHTML = `<h3>Mode</h3><div class="chip-row">${MODES.map(([m, nm]) => `<button type="button" class="pchip${G.mode === m ? ' sel' : ''}" data-pc="mode" data-v="${m}">${nm}</button>`).join('')}</div>
+    <p class="pc-desc">${MODES.find(m => m[0] === G.mode)[1]}: ${modeBlurb()}.</p>
+    ${inTeam() ? `<h3>Your team</h3><div class="chip-row">${TEAMS.map(([nm, col], tm) => `<button type="button" class="pchip${teamOf(i) === tm ? ' sel' : ''}" style="${teamOf(i) === tm ? `background:${col};border-color:${col};color:#fff` : `color:${col}`}" data-pc="team" data-v="${tm}">Team ${nm}</button>`).join('')}</div>` : ''}
     <h3>Color · ${COLORS[sl.color][0]}</h3><div class="sw-row">${sw}</div>
     <h3>Shell trail</h3><div class="chip-row">${tr}</div>
     <h3>Tank · ${unl.length} of ${CHASSIS_ORDER.length} unlocked</h3><div class="tank-grid">${tanks}</div>
@@ -4647,6 +4683,7 @@ padCustEl.addEventListener('click', e => {
     case 'leave': pressAsMe('b'); break;
     case 'leaveroom': armLeave(b); break;
     case 'mode': send({ t: 'mode', m: v }); break;
+    case 'team': if (i >= 0 && teamOf(i) !== +v) send({ t: 'team', slot: i }); break;
     case 'color': if (i >= 0) setPref(i, { color: +v }); break;
     case 'trail': if (i >= 0) setPref(i, { trail: +v }); break;
     case 'tank':
@@ -4705,8 +4742,11 @@ function updatePadUi() {
       : G.state === 'reels' ? 'Spinning up the next wave. Press A to skip.'
       : G.state === 'gameover' ? 'Game over. Press A to go back to the lobby.'
       : G.state === 'clear' ? 'Level cleared!'
+      : G.state === 'vsround' && G.vs && G.vs.team ? (G.vs.last === teamOf(i) ? 'Your team won the round!' : G.vs.last >= 0 ? `Team ${TEAMS[G.vs.last][0]} won the round.` : 'Draw!') + ' Next round coming up.'
+      : G.state === 'vsover' && G.vs && G.vs.team ? (G.vs.champ === teamOf(i) ? 'Your team wins the match!' : `Team ${TEAMS[G.vs.champ][0]} wins the match.`) + ' Press A to go back to the lobby.'
       : G.state === 'vsround' && G.vs ? (G.vs.last === i ? 'You won the round!' : G.vs.last >= 0 ? `P${G.vs.last + 1} won the round.` : 'Draw!') + ` Next round coming up.`
       : G.state === 'vsover' && G.vs ? (G.vs.champ === i ? 'You are the champion!' : `P${G.vs.champ + 1} is the champion.`) + ' Press A to go back to the lobby.'
+      : inVs() && G.vs && G.vs.team ? `Team ${TEAMS[teamOf(i)][0]} · round ${G.vs.round} · your team has ${G.vs.wins[teamOf(i)] || 0} of ${G.vs.target} wins. Left stick moves, right stick aims (push far to fire), A lays a mine.`
       : inVs() && G.vs ? `Versus round ${G.vs.round} · you have ${G.vs.wins[i] || 0} of ${G.vs.target} wins. Left stick moves, right stick aims (push far to fire), A lays a mine.`
       : `Level ${G.level} · ${G.lives} ${G.lives === 1 ? 'life' : 'lives'}. Left stick moves, right stick aims (push far to fire), A lays a mine, ☰ pauses.`;
   }
@@ -4753,7 +4793,7 @@ function lobbyHTML() {
     const sl = G.slots[i];
     if (!sl) return `<div class="lslot" style="--c:var(--p${i + 1})"><div class="pn">P${i + 1}</div><div class="st">Open · press A on a phone</div></div>`;
     const col = COLORS[sl.color];
-    return `<div class="lslot on" style="--c:${col[1]}"><div class="pn">P${i + 1} ✓</div><div class="st">${nameOf(sl)} · ${col[0]}</div><div class="st">${CHASSIS[slotChassis(i)].name}</div></div>`;
+    return `<div class="lslot on" style="--c:${col[1]}"><div class="pn">P${i + 1} ✓</div><div class="st">${nameOf(sl)} · ${col[0]}</div><div class="st">${CHASSIS[slotChassis(i)].name}</div>${inTeam() ? `<div class="st" style="color:${TEAMS[teamOf(i)][1]}"><b>Team ${TEAMS[teamOf(i)][0]}</b></div>` : ''}</div>`;
   };
   const waiting = phones - new Set(G.slots.filter(Boolean).map(sl => sl.dev.split(':')[1])).size;
   return `<div class="panel lobby">
@@ -4761,8 +4801,8 @@ function lobbyHTML() {
       <div><div class="eyebrow">Tank Team · TV display</div><div class="lbl">Room code${roomLock() ? ' · 🔒 the same every time' : ''}</div><div class="bigcode" data-act="title">${esc(NET.code)}</div>
       <div class="note">Scan the QR code with a phone camera, or open <b>${esc(location.host + location.pathname)}</b> on the phone, tap <b>Play online</b>, enter the code and tap <b>Use this phone as a controller</b>.</div></div></div>
     <div class="slots">${[0, 1, 2, 3].map(card).join('')}</div>
-    <div class="note">Mode: <b>${inVs() ? 'Versus' : 'Co-op'}</b>${inVs() ? ' · players fight each other, first to 3 round wins' : ' · everyone fights the enemy tanks together'}. Switch it in the phone garage.</div>
-    <div class="go">${inVs() && n < 2 ? 'Versus needs 2+ players · press A on your phone to join' : n ? `${n}/4 ready · press ☰ on any joined phone to ${inVs() ? 'fight' : 'start'}` : 'Press A on your phone to join'}</div>
+    <div class="note">Mode: <b>${MODES.find(m => m[0] === G.mode)[1]}</b> · ${modeBlurb()}. Switch it in the phone garage.</div>
+    <div class="go">${inVs() && n < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press A on your phone to join` : inTeam() && n && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams in the phone garage' : n ? `${n}/4 ready · press ☰ on any joined phone to ${inVs() ? 'fight' : 'start'}` : 'Press A on your phone to join'}</div>
     ${n >= 4 ? '<div class="full">All 4 player slots are full.</div>' : ''}
     <div class="note">${phones} phone${phones === 1 ? '' : 's'} connected${waiting > 0 ? ` · ${waiting} not playing yet` : ''}. Keep this screen awake with the game open.${canFullscreen() ? ' Tap <b>Full screen</b> at the top for a cleaner TV picture.' : ''}</div>
   </div>`;
