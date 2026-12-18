@@ -44,14 +44,14 @@ const FAKE_PAD = () => { const mk = i => ({ index: i, id: 'Xbox Wireless Control
   await until(() => G(() => RR_DEBUG.G.state === 'play'), 4000);
 
   // your own shell can't hurt you (friendly fire off), but does with friendly fire on
-  const ownShot = () => p.evaluate(async () => { const G = RR_DEBUG.G, a = G.tanks.find(x => x.team === 'p' && x.slot === 0 && !x.ally); a.shield = 0; a.armor = 0;
+  const ownShot = () => p.evaluate(async () => { const G = RR_DEBUG.G, a = G.tanks.find(x => x.team === 'p' && x.slot === 0 && !x.ally); a.shield = 0; a.armor = 0; G.grid.forEach(r => r.fill(0)); // the corner spawn can sit next to a wooden block
     G.bullets.push({ id: ++G.idSeq, x: a.x - 40, y: a.y, dx: 1, dy: 0, speed: 300, bounces: 0, owner: a, team: 'p', slot: 0, kind: 'shell', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300, free: true });
     for (let k = 0; k < 8 && a.alive; k++) { a.shield = 0; await new Promise(r => setTimeout(r, 100)); } return a.alive; });
   check('your own bounced shell does not hurt you', await ownShot());
   check('...but it does with friendly fire on', await (async () => { await p.evaluate(() => { RR_DEBUG.G.ff = true; }); const alive = await ownShot(); await p.evaluate(() => { RR_DEBUG.G.ff = false; const G = RR_DEBUG.G, a = G.tanks.find(x => x.team === 'p' && x.slot === 0 && !x.ally); a.alive = true; G.state = 'play'; G.vs.wins = [0, 0, 0, 0]; }); return !alive; })());
   await wait(300); await p.evaluate(() => { const G = RR_DEBUG.G; G.state = 'play'; G.vs.wins = [0, 0, 0, 0]; G.vs.last = -1; });
   // P1 shoots P2: round goes to P1
-  const shootAt = (from, to) => p.evaluate(([f, t]) => { const G = RR_DEBUG.G, a = G.tanks.find(x => x.team === 'p' && x.slot === f && !x.ally), c = G.tanks.find(x => x.team === 'p' && x.slot === t && !x.ally); c.shield = 0; c.armor = 0; a.shield = 99;
+  const shootAt = (from, to) => p.evaluate(([f, t]) => { RR_DEBUG.G.grid.forEach(r => r.fill(0)); const G = RR_DEBUG.G, a = G.tanks.find(x => x.team === 'p' && x.slot === f && !x.ally), c = G.tanks.find(x => x.team === 'p' && x.slot === t && !x.ally); c.shield = 0; c.armor = 0; a.shield = 99;
     const ang = Math.atan2(c.y - a.y, c.x - a.x); G.bullets.push({ id: ++G.idSeq, x: c.x - Math.cos(ang) * 40, y: c.y - Math.sin(ang) * 40, dx: Math.cos(ang), dy: Math.sin(ang), speed: 300, bounces: 0, owner: a, team: 'p', slot: f, kind: 'shell', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300, free: true }); }, [from, to]);
   await shootAt(0, 1);
   check('a player shell destroys the other player', await until(() => G(() => RR_DEBUG.G.state === 'vsround'), 3000));
