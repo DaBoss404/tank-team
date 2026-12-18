@@ -16,7 +16,7 @@ The game is a single static page (`index.html`), so any static host works (this 
 
 ## Versus
 
-Fight your friends instead of the enemy tanks. On the title screen, switch **Co-op / Versus** by clicking it, pressing **X** on the keyboard, or **X** on a controller (in TV mode, the switch is in each phone's garage). Versus needs 2 to 4 players.
+Fight your friends instead of the enemy tanks. Only the host picks the mode: on the title screen, click **Co-op / Versus / Teams / Battle Royale**, or press **X** on the host's keyboard or controllers (in TV mode, tap the mode on the TV). Players on other computers and phones see the mode but can't change it. Versus needs 2 to 4 players.
 
 - Each round is a random arena with no enemy tanks; players start in different corners with a moment of shield.
 - Last tank standing wins the round; the first player to 3 round wins is the champion.
@@ -34,13 +34,13 @@ Switch the mode to **Teams** (press X once more after Versus, or tap **Teams**) 
 
 ## Battle Royale
 
-Pick **Battle Royale** on the title screen (or in the phone garage) and press Start; you can play alone or with up to 3 friends.
+The host picks **Battle Royale** on the title screen (in TV mode, on the TV) and anyone presses Start. It's players only, so it needs 2 to 4 players.
 
 - A giant map (60 x 40 tiles, six times a normal level), different every match, full of wooden blocks, crates and pits.
-- You and everyone who joined are dropped far apart, along with 8 to 16 computer tanks of all kinds. Computer tanks only notice you when you get close.
+- Everyone who joined is dropped far apart on the map. There are no computer tanks.
 - The screen follows your tank. With more than one player on the same screen (or on the TV), it zooms out to keep everyone in view; online players each follow their own tank. A minimap in the corner shows the zone and every tank.
 - The zone (purple ring) starts shrinking after 30 seconds. Stay outside it for 3 seconds and the storm destroys your tank.
-- Players can fight each other as well as the computer tanks. Last tank standing wins; everyone else gets their placement.
+- Last tank standing wins; everyone else gets their placement.
 
 ## Controls
 
@@ -99,6 +99,7 @@ node tests/turn-api.test.js
 node tests/tanks.test.js
 node tests/versus.test.js
 node tests/br.test.js
+node tests/ui.test.js
 ```
 
 ## Online play
@@ -109,6 +110,7 @@ Click **Play online** at the top of the page.
 - Friends open the same site, click **Play online**, enter the code and click **Join**.
 - Up to 4 players in total, across up to 4 computers. Each computer can have more than one player on it.
 - The host's browser runs the game for everyone, so the host should keep the game tab in front.
+- **Voice volume:** voices play at 200% by default; pick 100%, 150%, 200% or 300% under **Voice volume** in the Play online panel (louder settings boost the sound through the game's audio).
 - **Voice chat** is off by default. Turn it on with the **Voice** button, V, or the controller's View button. You hear the others only while your own voice chat is on.
 
 ### Playing across different networks (internet relay)

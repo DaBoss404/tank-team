@@ -124,18 +124,19 @@ const FAKE_PAD = () => { const mk = i => ({ index: i, id: 'Xbox Wireless Control
     const phones = [];
     for (let k = 0; k < 2; k++) { const ph = await c2.newPage(); ph.on('pageerror', e => errs.push('phone ' + e.message)); await ph.goto(URL + '#pad=' + code); await ph.setViewportSize({ width: 844, height: 390 }); phones.push(ph);
       await until(async () => /Room/.test(await ph.evaluate(() => document.querySelector('#padcust').textContent))); await ph.click('#padcust [data-pc="join"]'); await wait(300); }
-    await until(() => phones[0].evaluate(() => !!document.querySelector('#padcust [data-pc="mode"]')));
-    await phones[0].click('#padcust [data-pc="mode"][data-v="vs"]');
-    check('TV mode: a phone switches the game to Versus', await until(() => tv.evaluate(() => RR_DEBUG.G.mode === 'vs' && /Mode: Versus/.test(document.querySelector('#overlay').textContent))));
-    check('TV mode: the other phone sees Versus too', await until(() => phones[1].evaluate(() => document.querySelector('#padcust [data-pc="mode"][data-v="vs"]').classList.contains('sel'))));
-    await phones[0].click('#padcust [data-pc="mode"][data-v="team"]');
-    check('TV mode: a phone switches to Teams; garage shows team buttons', await until(() => phones[0].evaluate(() => !!document.querySelector('#padcust [data-pc="team"]'))));
+    check('TV mode: phones cannot change the mode (no mode buttons)', await phones[0].evaluate(() => !document.querySelector('#padcust [data-pc="mode"]') && /host picks the mode/.test(document.querySelector('#padcust').textContent)));
+    await phones[0].evaluate(() => { window.__sent = true; });
+    await tv.click('.lobby [data-act="mode"][data-m="vs"]');
+    check('TV mode: the TV switches the game to Versus', await until(() => tv.evaluate(() => RR_DEBUG.G.mode === 'vs')));
+    check('TV mode: phones see Versus', await until(() => phones[1].evaluate(() => /Mode · Versus/.test(document.querySelector('#padcust').textContent))));
+    await tv.click('.lobby [data-act="mode"][data-m="team"]');
+    check('TV mode: the TV switches to Teams; phone garages show team buttons', await until(() => phones[0].evaluate(() => !!document.querySelector('#padcust [data-pc="team"]'))));
     const t0 = await tv.evaluate(() => [RR_DEBUG.G.teams ? RR_DEBUG.G.teams[0] : 0, RR_DEBUG.G.teams ? RR_DEBUG.G.teams[1] : 1]);
     await phones[1].click('#padcust [data-pc="team"][data-v="0"]');
     check('TV mode: a phone switches its own team', await until(() => tv.evaluate(() => RR_DEBUG.G.teams && RR_DEBUG.G.teams[1] === 0)), JSON.stringify(t0));
     check('TV mode: Teams will not start with everyone on one team', await (async () => { await phones[1].click('#padcust [data-pc="start"]'); await wait(400); return tv.evaluate(() => RR_DEBUG.G.state === 'title' && /Both teams need/.test(document.querySelector('#overlay').textContent)); })());
     await phones[1].click('#padcust [data-pc="team"][data-v="1"]'); await wait(300);
-    await phones[0].click('#padcust [data-pc="mode"][data-v="vs"]'); await wait(300);
+    await tv.click('.lobby [data-act="mode"][data-m="vs"]'); await wait(300);
     await phones[1].click('#padcust [data-pc="start"]');
     check('TV mode: Versus match starts from a phone', await until(() => tv.evaluate(() => RR_DEBUG.G.vs && ['intro', 'play'].includes(RR_DEBUG.G.state)), 4000));
     check('TV mode: phones show the round', await until(() => phones[0].evaluate(() => /Versus round 1/.test(document.querySelector('#pad-msg').textContent)), 6000));
