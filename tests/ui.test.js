@@ -74,6 +74,41 @@ async function until(fn, ms = 5000) { const t0 = Date.now(); while (Date.now() -
     check('voice off: silent', r.off.gain === 0, JSON.stringify(r.off));
     await ctx.close();
   }
+  // 4. friendly fire: only the host sets it
+  {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctx.addInitScript({ path: path.join(__dirname, 'fakepeer.js') });
+    const h = await ctx.newPage(); h.on('pageerror', e => errs.push('host ' + e.message));
+    await h.goto(URL + '#debug'); await wait(300); await h.click('#net-btn'); await h.click('#net-host');
+    await h.waitForFunction(() => document.querySelector('#net-room').textContent.length === 5);
+    const code = await h.textContent('#net-room'); await h.click('#net-close');
+    const pc = await ctx.newPage(); pc.on('pageerror', e => errs.push('client ' + e.message));
+    await pc.goto(URL); await wait(300); await pc.click('#net-btn'); await pc.fill('#net-code', code); await pc.click('#net-join');
+    await until(() => pc.evaluate(() => !document.querySelector('#leave-btn').hidden)); await pc.click('#net-close');
+    await pc.keyboard.press('Space'); await wait(300);
+    await pc.keyboard.press('KeyF'); await wait(400);
+    check('an online player pressing F does not change friendly fire', !(await h.evaluate(() => RR_DEBUG.G.ff)));
+    check('online players see friendly fire but cannot click it', await pc.evaluate(() => !document.querySelector('#overlay [data-act="ff"]') && /host sets it/.test(document.querySelector('#overlay').textContent)));
+    await h.keyboard.press('Space'); await wait(150); await h.keyboard.press('KeyF'); await wait(400);
+    check('the host turns friendly fire on', await h.evaluate(() => RR_DEBUG.G.ff));
+    check('online players see the host\'s setting', await until(() => pc.evaluate(() => /Friendly fire: On/.test(document.querySelector('#overlay').textContent))));
+    await ctx.close();
+  }
+  {
+    const ctx = await b.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true });
+    await ctx.addInitScript({ path: path.join(__dirname, 'fakepeer.js') });
+    const tv = await ctx.newPage(); tv.on('pageerror', e => errs.push('tv ' + e.message));
+    await tv.goto(URL + '#debug'); await wait(300); await tv.click('#net-btn'); await tv.click('#net-host-tv');
+    await until(() => tv.evaluate(() => !!document.querySelector('.lobby .bigcode')));
+    const code = await tv.evaluate(() => document.querySelector('.lobby .bigcode').textContent);
+    const ph = await ctx.newPage(); ph.on('pageerror', e => errs.push('phone ' + e.message)); await ph.goto(URL + '#pad=' + code); await ph.setViewportSize({ width: 844, height: 390 });
+    await until(async () => /Room/.test(await ph.evaluate(() => document.querySelector('#padcust').textContent))); await ph.click('#padcust [data-pc="join"]'); await wait(400);
+    check('phone garage shows friendly fire with no button to change it', await ph.evaluate(() => !document.querySelector('#padcust [data-pc="ff"]') && /The host sets it/.test(document.querySelector('#padcust').textContent)));
+    await tv.click('.lobby [data-act="ff"]');
+    check('TV mode: the TV turns friendly fire on', await until(() => tv.evaluate(() => RR_DEBUG.G.ff)));
+    check('phones see it', await until(() => ph.evaluate(() => /Friendly fire · On/.test(document.querySelector('#padcust').textContent))));
+    await ctx.close();
+  }
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   await b.close(); srv.close();
   console.log(`\n${passed} passed, ${failed} failed`);

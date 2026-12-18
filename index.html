@@ -3248,7 +3248,7 @@ function update(dt) {
           if (inp.b && slot >= 0) { G.slots[slot] = null; slot = -1; sfx('tick'); }
           if (inp.start) { if (slot < 0) slot = join(dev); if (slot >= 0) startGame(); }
         }
-        if (inp.y && !inTeam()) toggleFF();
+        if (inp.y && !inTeam() && !dev.startsWith('r:')) toggleFF(); // only the host's own devices
         if (inp.mode && slot >= 0 && !dev.startsWith('r:')) setMode({ coop: 'vs', vs: 'team', team: 'br', br: 'coop' }[G.mode] || 'coop');
         if (inp.y && slot >= 0 && inTeam()) switchTeam(slot);
         if (slot >= 0 && G.state === 'title') {
@@ -3298,7 +3298,7 @@ function update(dt) {
         if (slotOf(dev) < 0) return;
         if (inp.start || (inp.kb && inp.enter)) { G.state = 'play'; G.msg = ''; }
         else if (inp.quit) toTitle();
-        else if (inp.y) toggleFF();
+        else if (inp.y && !dev.startsWith('r:')) toggleFF();
       });
       break;
     case 'clear':
@@ -3486,7 +3486,6 @@ function onHostData(pid, d) {
     case 'pref': { const s = G.slots[d.slot]; if (s && s.dev.startsWith('r:' + pid + ':')) applyPref(d.slot, d.patch); break; }
     case 'voice': p.voice = !!d.on; updateRoster(); break;
     case 'bye': try { p.conn.close(); } catch (e) {} dropPeer(pid, true); break; // left on purpose: tank and slot go away now, not held
-    case 'ff': if (G.state === 'title' && G.slots.some(s => s && s.dev.startsWith('r:' + pid + ':'))) toggleFF(); break;
     case 'team': { const s = G.slots[d.slot]; if (s && s.dev.startsWith('r:' + pid + ':')) switchTeam(d.slot); break; }
     case 'pick': if (Object.keys(p.input).length && G.slots.some(s => s && s.dev.startsWith('r:' + pid + ':'))) chooseSkill(d.i | 0); break;
   }
@@ -3938,9 +3937,9 @@ let wipeArm = -1e9, wipedAt = -1e9, titleTaps = [];
 ov.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   b.blur(); unlockAudio();
-  if (NET.display && b.dataset.act !== 'title' && b.dataset.act !== 'mode') return; // TV display: players use their phones; the TV picks the mode (and has the cheat taps)
+  if (NET.display && !['title', 'mode', 'ff'].includes(b.dataset.act)) return; // TV display: players use their phones; the TV picks the mode and friendly fire (and has the cheat taps)
   if (b.dataset.act === 'team') { const i = +b.dataset.slot, sl = G.slots[i]; if (sl && isMine(sl.dev)) { if (NET.mode === 'client') send({ t: 'team', slot: i }); else switchTeam(i); } return; }
-  if (b.dataset.act === 'ff') { if (NET.mode === 'client') send({ t: 'ff' }); else if (G.state === 'title' || G.state === 'paused') toggleFF(); return; }
+  if (b.dataset.act === 'ff') { if (NET.mode !== 'client' && (G.state === 'title' || G.state === 'paused')) toggleFF(); return; } // only the host sets friendly fire
   if (b.dataset.act === 'mode') { if (NET.mode !== 'client') setMode(b.dataset.m); return; } // only the host picks the mode
   if (b.dataset.act === 'padlast') { const c = store.get('rr-last-room', ''); if (c) startPadMode(c); return; }
   if (b.dataset.act === 'skill') { const i = +b.dataset.i; if (NET.mode === 'client') send({ t: 'pick', i }); else chooseSkill(i); return; }
@@ -4516,7 +4515,7 @@ function vsBoard() {
   return `<div class="vsboard">${G.slots.map((sl, i) => sl ? `<b style="color:${COLORS[sl.color][1]}">P${i + 1}</b><span class="pips">${'●'.repeat(G.vs.wins[i] || 0)}${'○'.repeat(Math.max(0, G.vs.target - (G.vs.wins[i] || 0)))}</span>` : '').join('')}</div>`;
 }
 function overlayHTML() {
-  const ffTxt = `<button type="button" class="mchip" data-act="ff">${inTeam() ? '' : `${BY} <span class="k">F</span> `}Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b></button>`;
+  const ffTxt = NET.mode === 'client' ? `<span>Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b> <span class="note">(the host sets it)</span></span>` : `<button type="button" class="mchip" data-act="ff">${inTeam() ? '' : `${BY} <span class="k">F</span> `}Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b></button>`;
   if (NET.display && G.state === 'title') return lobbyHTML();
   if (G.mode === 'br' && G.br) {
     if (G.state === 'intro') return `<div class="panel banner"><div class="eyebrow">Battle Royale</div><h2>${G.br.total} players</h2><div class="note">Last tank standing wins. Stay inside the zone: it starts shrinking in 30 seconds.</div></div>`;
@@ -4862,7 +4861,7 @@ function updateGarage(i, sl, n, unl) {
   }).join('');
   $('#pc-right').innerHTML = `<h3>Mode · ${MODES.find(m => m[0] === G.mode)[1]}</h3>
     <p class="pc-desc">${modeBlurb()[0].toUpperCase() + modeBlurb().slice(1)}. The host picks the mode.</p>
-    <h3>Friendly fire</h3><div class="chip-row"><button type="button" class="pchip${G.ff ? ' sel' : ''}" data-pc="ff">${G.ff ? 'On' : 'Off'}</button><span class="pc-desc" style="align-self:center">${inPvp() ? (G.ff ? 'Your own shells can hit you' + (inTeam() ? ' and your teammates' : '') + '.' : 'Your shells only hit opponents.') : (G.ff ? 'Players can hit each other.' : 'Players can\'t hit each other.')}</span></div>
+    <h3>Friendly fire · ${G.ff ? 'On' : 'Off'}</h3><div class="chip-row"><span class="pc-desc">The host sets it. ${inPvp() ? (G.ff ? 'Your own shells can hit you' + (inTeam() ? ' and your teammates' : '') + '.' : 'Your shells only hit opponents.') : (G.ff ? 'Players can hit each other.' : 'Players can\'t hit each other.')}</span></div>
     ${inTeam() ? `<h3>Your team</h3><div class="chip-row">${TEAMS.map(([nm, col], tm) => `<button type="button" class="pchip${teamOf(i) === tm ? ' sel' : ''}" style="${teamOf(i) === tm ? `background:${col};border-color:${col};color:#fff` : `color:${col}`}" data-pc="team" data-v="${tm}">Team ${nm}</button>`).join('')}</div>` : ''}
     <h3>Color · ${COLORS[sl.color][0]}</h3><div class="sw-row">${sw}</div>
     <h3>Shell trail</h3><div class="chip-row">${tr}</div>
@@ -4887,7 +4886,6 @@ padCustEl.addEventListener('click', e => {
     case 'start': pressAsMe('start'); break;
     case 'leave': pressAsMe('b'); break;
     case 'leaveroom': armLeave(b); break;
-    case 'ff': send({ t: 'ff' }); break;
     case 'team': if (i >= 0 && teamOf(i) !== +v) send({ t: 'team', slot: i }); break;
     case 'color': if (i >= 0) setPref(i, { color: +v }); break;
     case 'trail': if (i >= 0) setPref(i, { trail: +v }); break;
@@ -5009,6 +5007,7 @@ function lobbyHTML() {
       <div class="note">Scan the QR code with a phone camera, or open <b>${esc(location.host + location.pathname)}</b> on the phone, tap <b>Play online</b>, enter the code and tap <b>Use this phone as a controller</b>.</div></div></div>
     <div class="slots">${[0, 1, 2, 3].map(card).join('')}</div>
     <div class="row">${modeChips()}<span class="note">${modeBlurb()}. Tap a mode on this screen to switch.</span></div>
+    <div class="row"><button type="button" class="mchip" data-act="ff">Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b></button><span class="note">${inPvp() ? 'On: your own shells' + (inTeam() ? ' and your teammates\' shells' : '') + ' can hit you.' : 'On: players can hit each other.'}</span></div>
     <div class="go">${G.mode === 'br' ? (n >= 2 ? `${n}/4 ready · press ☰ on any joined phone to start` : 'Battle Royale needs 2+ players · press A on your phone to join') : inVs() && n < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press A on your phone to join` : inTeam() && n && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams in the phone garage' : n ? `${n}/4 ready · press ☰ on any joined phone to ${inVs() ? 'fight' : 'start'}` : 'Press A on your phone to join'}</div>
     ${n >= 4 ? '<div class="full">All 4 player slots are full.</div>' : ''}
     <div class="note">${phones} phone${phones === 1 ? '' : 's'} connected${waiting > 0 ? ` · ${waiting} not playing yet` : ''}. Keep this screen awake with the game open.${canFullscreen() ? ' Tap <b>Full screen</b> at the top for a cleaner TV picture.' : ''}</div>

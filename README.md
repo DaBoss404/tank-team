@@ -16,7 +16,7 @@ The game is a single static page (`index.html`), so any static host works (this 
 
 ## Versus
 
-Fight your friends instead of the enemy tanks. Only the host picks the mode: on the title screen, click **Co-op / Versus / Teams / Battle Royale**, or press **X** on the host's keyboard or controllers (in TV mode, tap the mode on the TV). Players on other computers and phones see the mode but can't change it. Versus needs 2 to 4 players.
+Fight your friends instead of the enemy tanks. Only the host picks the mode: on the title screen, click **Co-op / Versus / Teams / Battle Royale**, or press **X** on the host's keyboard or controllers (in TV mode, tap the mode on the TV). Friendly fire works the same way: only the host turns it on or off (the button on the title screen, Y or F on the host's devices, or the button on the TV lobby). Players on other computers and phones see the mode and friendly fire but can't change them. Versus needs 2 to 4 players.
 
 - Each round is a random arena with no enemy tanks; players start in different corners with a moment of shield.
 - Last tank standing wins the round; the first player to 3 round wins is the champion.

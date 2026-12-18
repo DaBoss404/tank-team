@@ -46,7 +46,7 @@ const FAKE_PAD = () => { const mk = i => ({ index: i, id: 'Xbox Wireless Control
   // your own shell can't hurt you (friendly fire off), but does with friendly fire on
   const ownShot = () => p.evaluate(async () => { const G = RR_DEBUG.G, a = G.tanks.find(x => x.team === 'p' && x.slot === 0 && !x.ally); a.shield = 0; a.armor = 0;
     G.bullets.push({ id: ++G.idSeq, x: a.x - 40, y: a.y, dx: 1, dy: 0, speed: 300, bounces: 0, owner: a, team: 'p', slot: 0, kind: 'shell', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300, free: true });
-    await new Promise(r => setTimeout(r, 400)); return a.alive; });
+    for (let k = 0; k < 8 && a.alive; k++) { a.shield = 0; await new Promise(r => setTimeout(r, 100)); } return a.alive; });
   check('your own bounced shell does not hurt you', await ownShot());
   check('...but it does with friendly fire on', await (async () => { await p.evaluate(() => { RR_DEBUG.G.ff = true; }); const alive = await ownShot(); await p.evaluate(() => { RR_DEBUG.G.ff = false; const G = RR_DEBUG.G, a = G.tanks.find(x => x.team === 'p' && x.slot === 0 && !x.ally); a.alive = true; G.state = 'play'; G.vs.wins = [0, 0, 0, 0]; }); return !alive; })());
   await wait(300); await p.evaluate(() => { const G = RR_DEBUG.G; G.state = 'play'; G.vs.wins = [0, 0, 0, 0]; G.vs.last = -1; });
