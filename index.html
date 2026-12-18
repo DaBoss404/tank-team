@@ -362,7 +362,9 @@ body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user
 (() => {
 'use strict';
 // ---------- constants ----------
-const TS = 40, COLS = 24, ROWS = 16, W = TS * COLS, H = TS * ROWS, R = 14, TAU = Math.PI * 2;
+const TS = 40, R = 14, TAU = Math.PI * 2, VW = 960, VH = 640; // VW x VH: what the screen shows
+let COLS = 24, ROWS = 16, W = TS * COLS, H = TS * ROWS; // the world: one screen, or a giant Battle Royale map
+function setWorld(cols, rows) { if (cols === COLS && rows === ROWS) return; COLS = cols; ROWS = rows; W = TS * COLS; H = TS * ROWS; staticDirty = true; }
 const PSPEED = 105, PBS = 255, PMAX = 5, PCD = 0.16, MINE_R = 72, STEP = 4;
 const COLORS = [['Green', '#3fae4a'], ['Red', '#e5484d'], ['Blue', '#3e7bfa'], ['Yellow', '#f2b90f'], ['Orange', '#f0802a'], ['Purple', '#9b5de5'],
   ['Cyan', '#22c3d6'], ['Pink', '#f472b6'], ['Lime', '#9ad41f'], ['Teal', '#14a37f'], ['White', '#f4f1ea'], ['Black', '#2a2a2e']];
@@ -876,13 +878,13 @@ const frameEl = $('#frame'), wrapEl = $('#wrap'), ov = $('#overlay');
 let RS = 1, staticDirty = true;
 function resize() {
   const aw = wrapEl.clientWidth, ah = wrapEl.clientHeight;
-  const s = Math.max(0.2, Math.min(aw / W, ah / H));
-  frameEl.style.width = Math.floor(W * s) + 'px';
-  frameEl.style.height = Math.floor(H * s) + 'px';
+  const s = Math.max(0.2, Math.min(aw / VW, ah / VH));
+  frameEl.style.width = Math.floor(VW * s) + 'px';
+  frameEl.style.height = Math.floor(VH * s) + 'px';
   const dpr = Math.min(2, window.devicePixelRatio || 1) * (typeof DEMO !== 'undefined' && DEMO.on ? 2 : 1); // the demo zooms in, so draw sharper
-  cv.width = scv.width = Math.max(1, Math.round(W * s * dpr));
-  cv.height = scv.height = Math.max(1, Math.round(H * s * dpr));
-  RS = cv.width / W; staticDirty = true;
+  cv.width = Math.max(1, Math.round(VW * s * dpr));
+  cv.height = Math.max(1, Math.round(VH * s * dpr));
+  RS = cv.width / VW; staticDirty = true;
 }
 addEventListener('resize', resize);
 
@@ -1024,7 +1026,7 @@ function musicOut() {
 }
 // Which piece fits right now: elite boss music on every 50th level, boss music on boss levels, the march otherwise
 function wantedTrack() {
-  if (!['intro', 'play', 'clear', 'fail', 'vsround', 'vsover'].includes(G.state)) return null;
+  if (!['intro', 'play', 'clear', 'fail', 'vsround', 'vsover', 'brover'].includes(G.state)) return null;
   return isEliteBoss(G.level) ? 'elite' : isBossLevel(G.level) ? 'boss' : 'battle';
 }
 // The march grows with enemy variety: 1 kind = drums and tuba, 2 = + glockenspiel, 3 = + trumpet, 4+ = + flute and hi-hats
@@ -1090,6 +1092,12 @@ function playSfx(n) {
 
 // ---------- input ----------
 const kb = { keys: new Set(), pressed: new Set(), mx: W / 2, my: H / 2, click: false, rclick: false };
+// Screen point -> map point (they're the same unless the follow camera is on)
+function syncMouse() {
+  if (kb.vx === undefined) return;
+  if (typeof CAM !== 'undefined' && CAM.on) { kb.mx = (kb.vx - VW / 2) / CAM.z + CAM.cx; kb.my = (kb.vy - VH / 2) / CAM.z + CAM.cy; }
+  else { kb.mx = kb.vx; kb.my = kb.vy; }
+}
 const PREVENT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab']);
 const typing = e => { const t = e.target; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
 addEventListener('keydown', e => {
@@ -1104,7 +1112,7 @@ addEventListener('keyup', e => kb.keys.delete(e.code));
 addEventListener('blur', () => kb.keys.clear());
 cv.addEventListener('mousemove', e => {
   const r = cv.getBoundingClientRect();
-  kb.mx = (e.clientX - r.left) / r.width * W; kb.my = (e.clientY - r.top) / r.height * H;
+  kb.vx = (e.clientX - r.left) / r.width * VW; kb.vy = (e.clientY - r.top) / r.height * VH; syncMouse();
 });
 cv.addEventListener('mousedown', e => { unlockAudio(); if (e.button === 0) { kb.click = true; kb.mdown = true; } if (e.button === 2) { kb.rclick = true; kb.rdown = true; } });
 addEventListener('mouseup', e => { if (e.button === 0) kb.mdown = false; if (e.button === 2) kb.rdown = false; });
@@ -1131,7 +1139,7 @@ function pollPads() {
     const s = pads[TOUCH_PAD] || (pads[TOUCH_PAD] = { btn: [], prev: [] });
     s.connected = true; s.touch = true; s.prev = s.btn;
     s.btn = Array.from({ length: 17 }, (_, i) => !!TOUCH.btn[i]);
-    if (!['play', 'intro', 'clear', 'fail', 'vsround', 'vsover'].includes(G.state)) {
+    if (!['play', 'intro', 'clear', 'fail', 'vsround', 'vsover', 'brover'].includes(G.state)) {
       // on menus the move stick works as a D-pad
       const { mx, my } = TOUCH;
       if (Math.max(Math.abs(mx), Math.abs(my)) > .6) { if (Math.abs(mx) > Math.abs(my)) s.btn[mx > 0 ? 15 : 14] = true; else s.btn[my > 0 ? 13 : 12] = true; }
@@ -1445,7 +1453,7 @@ function placeEnemies(types) {
   }
 }
 function loadLevel(retry) {
-  emit({ t: 'reset' });
+  emit({ t: 'reset' }); setWorld(24, 16);
   // a retry after the squad is wiped out replays the exact same map
   const L = retry && G.levelMap ? { grid: G.levelMap.grid.map(r => r.slice()), sp: G.levelMap.sp, name: G.levelMap.name } : buildLayout(G.level);
   G.levelMap = { grid: L.grid.map(r => r.slice()), sp: L.sp, name: L.name };
@@ -1465,7 +1473,7 @@ function loadLevel(retry) {
 }
 // Versus round: a random arena with no enemies; players start in different corners, briefly shielded
 function loadArena() {
-  emit({ t: 'reset' });
+  emit({ t: 'reset' }); setWorld(24, 16);
   const L = buildLayout(10 + Math.floor(Math.random() * 30));
   L.sp.e = []; L.sp.boss = null;
   G.levelMap = { grid: L.grid.map(r => r.slice()), sp: L.sp, name: L.name };
@@ -1500,6 +1508,136 @@ function vsCheck() {
   if (w >= 0 && G.vs.wins[w] >= G.vs.target) { G.vs.champ = w; G.state = 'vsover'; G.timer = 1.5; sfx('legend'); }
   else { G.state = 'vsround'; G.timer = 3; sfx(w >= 0 ? 'clear' : 'fail'); }
 }
+// ---------- Battle Royale: a giant map, computer tanks, a shrinking zone, last tank standing ----------
+const CAM = { on: false, z: 1, cx: VW / 2, cy: VH / 2 };
+const BR_COLS = 60, BR_ROWS = 40;
+const BR_BOTS = ['a', 'b', 'c', 'h', 'e', 'm', 'f', 'v', 's', 'w', 'i', 'n', 'dbl', 'frz', 'sal', 'z', 'l', 'emp', 'glu', 'grp'];
+function startBR() {
+  setWorld(BR_COLS, BR_ROWS); emit({ t: 'reset' });
+  G.slots.forEach(sl => { if (sl) { sl.kills = 0; sl.deaths = 0; } });
+  G.level = 8; G.skills = {}; G.lives = 0; G.msg = ''; G.vs = null;
+  G.tanks = []; G.bullets = []; G.mines = []; G.parts = []; G.marks = []; G.wrecks = []; G.scorch = [];
+  G.portals = []; G.phoenix = {}; G.adren = 0; G.strikes = []; G.strikeT = 0; G.echoes = []; G.holeT = 0;
+  const open = brMap();
+  const humans = G.slots.map((sl, k) => sl ? k : -1).filter(k => k >= 0);
+  // players far apart from each other
+  const picks = [];
+  for (const k of humans) {
+    let best = null, bd = -1;
+    for (let n = 0; n < 60; n++) { const c = open[Math.floor(Math.random() * open.length)], d = picks.length ? Math.min(...picks.map(q => Math.hypot(q.x - c.x, q.y - c.y))) : Math.random(); if (d > bd) { bd = d; best = c; } }
+    picks.push(best);
+  }
+  G.spawns = { p: [], e: [], boss: null };
+  humans.forEach((k, n) => { G.spawns.p[k] = picks[n]; const t = spawnPlayer(k, picks[n]); t.shield = 3; t.armor = t.armorMax = chassisOf(t).armor || 0; });
+  // computer tanks, spread out and not right next to a player
+  const nBots = clamp(8 + 2 * humans.length, 8, 16);
+  for (let n = 0, tries = 0; n < nBots && tries < 2000; tries++) {
+    const c = open[Math.floor(Math.random() * open.length)];
+    if (G.tanks.some(t => Math.hypot(t.x - c.x, t.y - c.y) < (t.team === 'p' ? 380 : 140))) continue;
+    const e = makeEnemy(BR_BOTS[Math.floor(Math.random() * BR_BOTS.length)], c.x, c.y); e.cool = rnd(2, 4); G.tanks.push(e); n++;
+  }
+  const zx = W / 2 + rnd(-200, 200), zy = H / 2 + rnd(-140, 140);
+  const r0 = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([x, y]) => Math.hypot(x - zx, y - zy))) + 40; // the starting zone covers the whole map
+  G.br = { cx: zx, cy: zy, r0, r: r0, rEnd: 230, t: 0, place: {}, winner: -1, total: G.tanks.length, left: G.tanks.length };
+  CAM.on = true; CAM.z = 1; const me = G.tanks.find(t => t.team === 'p' && G.slots[t.slot] && isMine(G.slots[t.slot].dev)) || G.tanks[0]; CAM.cx = me.x; CAM.cy = me.y;
+  staticDirty = true; G.state = 'intro'; G.timer = 3; sfx('join');
+}
+// Random big map: wooden blocks, crates and a few pits; places nobody can reach become walls
+function brMap() {
+  const g = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+  const box = (n, w0, w1, h0, h1, tile) => { for (let i = 0; i < n; i++) { const w = w0 + Math.floor(Math.random() * (w1 - w0 + 1)), h = h0 + Math.floor(Math.random() * (h1 - h0 + 1)), c = Math.floor(Math.random() * (COLS - w)), r = Math.floor(Math.random() * (ROWS - h)); for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) g[y][x] = tile; } };
+  box(70, 1, 4, 1, 2, 1); box(40, 1, 2, 1, 4, 1); box(55, 1, 3, 1, 3, 2); box(8, 1, 2, 1, 2, 3);
+  const cc = Math.floor(COLS / 2), cr = Math.floor(ROWS / 2);
+  for (let y = cr - 2; y <= cr + 2; y++) for (let x = cc - 2; x <= cc + 2; x++) g[y][x] = 0;
+  const seen = Array.from({ length: ROWS }, () => Array(COLS).fill(false)), q = [[cc, cr]]; seen[cr][cc] = true;
+  while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS || seen[ny][nx] || g[ny][nx] === 1 || g[ny][nx] === 3) continue; seen[ny][nx] = true; q.push([nx, ny]); } }
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!seen[y][x] && g[y][x] !== 3) g[y][x] = 1;
+  G.grid = g; G.levelMap = { grid: g.map(r => r.slice()), sp: { p: [], e: [], boss: null }, name: 'Battle Royale' }; G.layoutName = 'Battle Royale';
+  const open = [];
+  for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) {
+    let ok = true; for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1; dx++) if (g[y + dy][x + dx] !== 0) { ok = false; break; }
+    if (ok && seen[y][x]) open.push({ x: x * TS + TS / 2, y: y * TS + TS / 2 });
+  }
+  return open;
+}
+// The zone: waits 30 s, then shrinks over 2.5 minutes. Outside it, the storm destroys a tank every 3 seconds it stays out.
+function brZone(dt) {
+  const B = G.br; B.t += dt;
+  const k = clamp((B.t - 30) / 150, 0, 1); B.r = B.r0 + (B.rEnd - B.r0) * k;
+  for (const t of G.tanks) {
+    if (!t.alive || t.ally) continue;
+    if (Math.hypot(t.x - B.cx, t.y - B.cy) > B.r) {
+      t.stormT = (t.stormT || 0) + dt;
+      if (t.stormT >= 3) { t.stormT = 0; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'STORM', c: '#e879f9' }); hurtTank(t, null, t.boss ? 3 : 1); }
+    } else t.stormT = 0;
+  }
+}
+// Placements and the end of the match
+function brCheck() {
+  const B = G.br;
+  const humans = new Set(G.tanks.filter(t => t.alive && t.team === 'p' && !t.ally).map(t => t.slot)), bots = G.tanks.filter(t => t.alive && t.team === 'e').length;
+  B.left = humans.size + bots;
+  G.slots.forEach((sl, k) => { if (sl && !humans.has(k) && !B.place[k]) B.place[k] = B.left + 1; });
+  if (!humans.size || (!bots && humans.size <= 1)) {
+    B.winner = humans.size ? [...humans][0] : -1;
+    if (B.winner >= 0) B.place[B.winner] = 1;
+    G.state = 'brover'; G.timer = 1.5; sfx(B.winner >= 0 ? 'legend' : 'fail');
+  }
+}
+// Follow camera: your own tank(s); the TV shows everyone; spectators follow who's left
+function updateCamera(dt) {
+  if (G.mode !== 'br' || !G.br || !['intro', 'play', 'paused', 'brover'].includes(G.state) || DEMO.on) { CAM.on = false; return; }
+  CAM.on = true;
+  const humans = G.tanks.filter(t => t.alive && t.team === 'p' && !t.ally);
+  const mine = NET.display ? humans : humans.filter(t => G.slots[t.slot] && isMine(G.slots[t.slot].dev));
+  const tg = mine.length ? mine : humans.length ? humans : G.tanks.filter(t => t.alive);
+  if (!tg.length) return;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const t of tg) { x0 = Math.min(x0, t.x); y0 = Math.min(y0, t.y); x1 = Math.max(x1, t.x); y1 = Math.max(y1, t.y); }
+  const zt = clamp(Math.min(VW / (x1 - x0 + 520), VH / (y1 - y0 + 420)), .4, 1);
+  CAM.z += (zt - CAM.z) * Math.min(1, dt * 2.5);
+  const hw = VW / 2 / CAM.z, hh = VH / 2 / CAM.z;
+  const cx = W <= hw * 2 ? W / 2 : clamp((x0 + x1) / 2, hw, W - hw), cy = H <= hh * 2 ? H / 2 : clamp((y0 + y1) / 2, hh, H - hh);
+  CAM.cx += (cx - CAM.cx) * Math.min(1, dt * 6); CAM.cy += (cy - CAM.cy) * Math.min(1, dt * 6);
+}
+// Zone drawn on the map: the storm outside is tinted
+function drawZone(c) {
+  const B = G.br; if (!B) return;
+  c.save(); c.beginPath(); c.rect(-60, -60, W + 120, H + 120); c.arc(B.cx, B.cy, Math.max(1, B.r), 0, TAU, true);
+  c.fillStyle = 'rgba(160,40,120,.22)'; c.fill('evenodd');
+  c.strokeStyle = '#e879f9'; c.lineWidth = 4; c.setLineDash([16, 10]); c.lineDashOffset = -G.time * 30; c.beginPath(); c.arc(B.cx, B.cy, Math.max(1, B.r), 0, TAU); c.stroke(); c.restore();
+}
+// Minimap, tanks left, zone timer and a warning when you're in the storm (drawn on the screen, not the map)
+let miniCv = null, miniKey = '';
+function drawBrHud(c) {
+  const B = G.br; if (!B) return;
+  c.setTransform(RS, 0, 0, RS, 0, 0);
+  const mw = 168, mh = mw * H / W, mx = VW - mw - 12, my = 12, k = mw / W;
+  const key = G.grid.map(r => r.join('')).join('');
+  if (key !== miniKey) {
+    miniKey = key; miniCv = miniCv || document.createElement('canvas'); miniCv.width = COLS; miniCv.height = ROWS; const m = miniCv.getContext('2d');
+    m.fillStyle = '#e2d3b2'; m.fillRect(0, 0, COLS, ROWS);
+    for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++) { const v = G.grid[r][q]; if (v) { m.fillStyle = v === 1 ? '#5a3d22' : v === 2 ? '#c7a06a' : '#20160d'; m.fillRect(q, r, 1, 1); } }
+  }
+  c.save(); c.globalAlpha = .9; c.fillStyle = 'rgba(23,20,15,.85)'; rrect(c, mx - 4, my - 4, mw + 8, mh + 8, 6); c.fill();
+  c.imageSmoothingEnabled = false; c.drawImage(miniCv, mx, my, mw, mh); c.imageSmoothingEnabled = true;
+  c.beginPath(); c.rect(mx, my, mw, mh); c.clip();
+  c.fillStyle = 'rgba(160,40,120,.35)'; c.beginPath(); c.rect(mx, my, mw, mh); c.arc(mx + B.cx * k, my + B.cy * k, B.r * k, 0, TAU, true); c.fill('evenodd');
+  c.strokeStyle = '#e879f9'; c.lineWidth = 1.5; c.beginPath(); c.arc(mx + B.cx * k, my + B.cy * k, B.r * k, 0, TAU); c.stroke();
+  for (const t of G.tanks) if (t.alive && !t.ally) { c.fillStyle = t.team === 'p' ? slotColor(t.slot) : '#ff3b2f'; c.beginPath(); c.arc(mx + t.x * k, my + t.y * k, t.team === 'p' ? 3.2 : 2, 0, TAU); c.fill(); }
+  if (CAM.on) { const hw = VW / 2 / CAM.z, hh = VH / 2 / CAM.z; c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1; c.strokeRect(mx + (CAM.cx - hw) * k, my + (CAM.cy - hh) * k, hw * 2 * k, hh * 2 * k); }
+  c.restore();
+  c.font = '400 13px Bungee, Impact, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'top'; c.fillStyle = '#f1e6cf';
+  c.fillText(`${B.left} TANKS LEFT`, mx + mw, my + mh + 10);
+  c.font = '600 11px "Chakra Petch", system-ui, sans-serif'; c.fillStyle = '#e879f9';
+  c.fillText(B.t < 30 ? `Zone shrinks in ${Math.ceil(30 - B.t)}s` : B.r > B.rEnd + 1 ? 'Zone shrinking' : 'Final zone', mx + mw, my + mh + 28);
+  // in the storm: red edges and a countdown
+  const me = G.tanks.find(t => t.alive && t.team === 'p' && !t.ally && G.slots[t.slot] && isMine(G.slots[t.slot].dev) && Math.hypot(t.x - B.cx, t.y - B.cy) > B.r);
+  if (me && G.state === 'play') {
+    c.save(); c.strokeStyle = 'rgba(232,121,249,' + (.5 + .4 * Math.sin(G.time * 10)) + ')'; c.lineWidth = 14; c.strokeRect(7, 7, VW - 14, VH - 14);
+    c.font = '400 22px Bungee, Impact, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fbcfe8'; c.fillText('GET INTO THE ZONE!', VW / 2, VH - 70); c.restore();
+  }
+}
 // Three slot machines: each lands on an enemy type, then on how many of it come next level.
 function rollReels(lvl) {
   const pool = unlockedTypes(lvl);
@@ -1513,14 +1651,15 @@ const skillsOn = () => joinedCount() <= 1 && !inVs(); // co-op runs have no skil
 // ---------- Versus: players fight each other ----------
 const inVs = () => G.mode === 'vs' || G.mode === 'team'; // any player-vs-player mode
 const inTeam = () => G.mode === 'team';
+const inPvp = () => G.mode === 'vs' || G.mode === 'team' || G.mode === 'br'; // players can fight each other
 // Team mode: Red (0) and Blue (1); P1 and P3 start on Red, P2 and P4 on Blue
 const TEAMS = [['Red', '#e5484d'], ['Blue', '#3e7bfa']];
 const teamOf = slot => (G.teams && G.teams[slot] !== undefined ? G.teams[slot] : slot % 2);
 const rivals = (a, b) => a !== b && (!inTeam() || teamOf(a) !== teamOf(b)); // two player slots that fight each other
 // Who a player's weapons go after: enemy tanks in Co-op, every other player's tanks in Versus
-const isFoe = (owner, e) => inVs() ? !!(e && e.team === 'p' && owner && rivals(e.slot, owner.slot)) : !!(e && e.team === 'e');
+const isFoe = (owner, e) => inPvp() ? !!(e && ((e.team === 'p' && owner && rivals(e.slot, owner.slot)) || (G.mode === 'br' && e.team === 'e'))) : !!(e && e.team === 'e');
 // Is shell b on the other side from tank (or shell) t?
-const opposed = (b, t) => b.team !== t.team || (inVs() && b.team === 'p' && rivals(b.slot, t.slot));
+const opposed = (b, t) => b.team !== t.team || (inPvp() && b.team === 'p' && rivals(b.slot, t.slot));
 function pickSkills() {
   const chosen = [];
   // Deeper runs and Lucky Charm make rarer tiers more likely
@@ -1549,7 +1688,7 @@ function chooseSkill(i) {
   loadLevel();
 }
 function setMode(m) {
-  if (m !== 'coop' && m !== 'vs' && m !== 'team') return;
+  if (m !== 'coop' && m !== 'vs' && m !== 'team' && m !== 'br') return;
   if (G.state !== 'title' || G.mode === m) return;
   G.mode = m; G.msg = ''; sfx('tick'); lastOv = null;
 }
@@ -1561,13 +1700,15 @@ function switchTeam(i) {
 const teamCount = tm => G.slots.filter((sl, i) => sl && teamOf(i) === tm).length;
 function startGame() {
   if (!joinedCount()) return;
+  if (G.mode === 'br') { startBR(); return; }
+  setWorld(24, 16);
   if (inVs()) {
     if (joinedCount() < 2) { G.msg = (inTeam() ? 'Team mode' : 'Versus') + ' needs at least 2 players.'; sfx('tick'); return; }
     if (inTeam() && (!teamCount(0) || !teamCount(1))) { G.msg = 'Both teams need at least one player. Switch teams with Y / F.'; sfx('tick'); return; }
     G.teams = [0, 1, 2, 3].map(k => teamOf(k));
     G.slots.forEach(s => { if (s) { s.kills = 0; s.deaths = 0; } });
     G.vs = { round: 1, target: 3, wins: [0, 0, 0, 0], last: -1, champ: -1, team: inTeam() };
-    G.vsFF = G.ff; G.ff = true; G.level = 1; G.skills = {}; G.lives = 0; G.msg = '';
+    G.level = 1; G.skills = {}; G.lives = 0; G.msg = '';
     loadArena(); sfx('join'); return;
   }
   G.slots.forEach(s => { if (s) { s.kills = 0; s.deaths = 0; } });
@@ -1579,7 +1720,7 @@ function startGame() {
   loadLevel(); sfx('join');
 }
 function toTitle() {
-  G.portals = [];
+  G.portals = []; G.br = null; CAM.on = false; setWorld(24, 16);
   if (G.vsFF !== undefined) { G.ff = G.vsFF; G.vsFF = undefined; } // friendly fire goes back to the Co-op setting
   G.state = 'title'; G.tanks = []; G.bullets = []; G.mines = []; G.wrecks = []; G.parts = []; G.grid = []; staticDirty = true;
 }
@@ -1783,9 +1924,12 @@ function canHit(b, t) {
   if (b.team === 'e' && t.team === 'e') return false; // enemies never hurt each other
   if (b.team === 'p' && t.hacked > 0 && b.wpn !== 'hack') return false; // hacked enemies are on your side for now
   if (t === b.owner && !b.bounced && b.age < .25) return false;
-  if (b.team === 'p' && t.team === 'p' && !G.ff) return false;
-  if (inVs() && b.team === 'p' && t.team === 'p' && b.slot === t.slot && b.owner !== t) return false; // your own minions, halves and turrets never hurt you
-  if (inTeam() && b.team === 'p' && t.team === 'p' && b.slot !== t.slot && teamOf(b.slot) === teamOf(t.slot)) return false; // no friendly fire between teammates
+  if (b.team === 'p' && t.team === 'p') {
+    // Versus / Teams: shells always hit opponents; they only hurt you or your teammates with friendly fire on
+    if (inPvp() && rivals(b.slot, t.slot)) { /* an opponent: always a hit */ }
+    else if (inPvp() && b.slot === t.slot && b.owner !== t) return false; // your own minions, halves and turrets never hurt you
+    else if (!G.ff) return false;
+  }
   return true;
 }
 // Bosses lose health, plated players lose their plating, everyone else is destroyed.
@@ -1833,7 +1977,7 @@ function killTank(t, killer) {
   if (t.team === 'p' && t.half && G.tanks.some(o => o !== t && o.alive && o.half && o.slot === t.slot)) { sfx('die'); rumble(t.dev, .6, .6, 300); return; }
   if (t.team === 'p') {
     const s = G.slots[t.slot]; if (s) s.deaths++;
-    if (inVs() && killer && killer.team === 'p' && rivals(killer.slot, t.slot) && G.slots[killer.slot]) { G.slots[killer.slot].kills++; rumble(killer.dev, .3, .6, 160); }
+    if (inPvp() && killer && killer.team === 'p' && rivals(killer.slot, t.slot) && G.slots[killer.slot]) { G.slots[killer.slot].kills++; rumble(killer.dev, .3, .6, 160); }
     G.wrecks.push({ x: t.x, y: t.y, slot: t.slot, prog: 0, body: t.body });
     if (sk('adren')) { G.adren = F.adren(sk('adren')); emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'ADRENALINE', c: '#ff6b5e' }); }
     rumble(t.dev, 1, 1, 550); sfx('die'); shake(9);
@@ -1867,8 +2011,7 @@ function explode(m) {
   for (const t of G.tanks) {
     if (!t.alive || t.shield > 0) continue;
     if (Math.hypot(t.x - m.x, t.y - m.y) > MR + (t.r || R) * .3) continue;
-    if (m.team === 'p' && t.team === 'p' && !G.ff) continue;
-    if (inTeam() && m.team === 'p' && t.team === 'p' && t.slot !== m.slot && teamOf(t.slot) === teamOf(m.slot)) continue; // teammates' mines are safe
+    if (m.team === 'p' && t.team === 'p' && !G.ff && !(inPvp() && rivals(t.slot, m.slot))) continue; // your own / teammates' mines only hurt with friendly fire on
     if (t.team === 'e' && m.team === 'e') continue;
     hurtTank(t, m.owner, t.boss ? 5 * F.bossDmg(sk('heavy')) : 1);
   }
@@ -2243,7 +2386,7 @@ function mortarPoint(t, inp) {
 // A Ghost player is hidden unless it fired in the last 2 seconds or an enemy is close
 const hidden = (p, from) => { if (p.under) return true; const ch = chassisOf(p); return !!ch.stealth && G.time - (p.lastShot ?? -9) > (ch.reveal ?? 2) && (!from || dist(p, from) > 140); };
 function nearestPlayer(t) {
-  let best = null, bd = 1e9;
+  let best = null, bd = G.mode === 'br' ? 640 : 1e9; // Battle Royale: computer tanks only notice players nearby
   for (const p of aliveTanks) if (p.team === 'p' && !hidden(p, t)) { const d = dist(p, t); if (d < bd) { bd = d; best = p; } }
   return best;
 }
@@ -2552,6 +2695,7 @@ function updateEnemy(t, dt, active) {
     const d = chooseDir(t, target);
     ai.dir = d === null ? ai.dir + Math.PI : d;
   }
+  if (G.br && Math.hypot(t.x - G.br.cx, t.y - G.br.cy) > G.br.r * .85 && tankFree(t.x + Math.cos(Math.atan2(G.br.cy - t.y, G.br.cx - t.x)) * 20, t.y + Math.sin(Math.atan2(G.br.cy - t.y, G.br.cx - t.x)) * 20)) ai.dir = Math.atan2(G.br.cy - t.y, G.br.cx - t.x); // head for the zone
   const off = steerBody(t, ai.dir, 5, dt);
   if (off < .7) { const v = S.speed * F.tar(sk('tar')); moveTank(t, Math.cos(ai.dir) * v, Math.sin(ai.dir) * v, dt); }
   if (S.dozer) smashCrates(t.x + Math.cos(t.body) * (R + 8), t.y + Math.sin(t.body) * (R + 8)); // Bulldozer plows through crates
@@ -2714,7 +2858,7 @@ function separateTanks() {
       const pl = a.team === 'p' ? a : b, en = a.team === 'p' ? b : a;
       if (!en.boss && (pl.ramCd || 0) <= 0) { pl.ramCd = F.ram(sk('ram')); hurtTank(en, pl, 1); emit({ t: 'spk', x: r1(en.x), y: r1(en.y), n: 10, v: 160 }); if (!en.alive) continue; }
     }
-    if (inVs() && a.team === 'p' && b.team === 'p' && rivals(a.slot, b.slot)) {
+    if (inPvp() && a.team === 'p' && b.team === 'p' && rivals(a.slot, b.slot)) {
       // Versus: a Spiker's spikes destroy other players' tanks on touch
       for (const [x, y] of [[a, b], [b, a]]) if (!x.ally && !x.half && chassisOf(x).ram && y.alive && (x.spikeCd || 0) <= G.time) { x.spikeCd = G.time + .3; hurtTank(y, x, 1); emit({ t: 'spk', x: r1(y.x), y: r1(y.y), n: 10, v: 180 }); }
       if (!a.alive || !b.alive) continue;
@@ -3019,12 +3163,12 @@ function updateMines(dt) {
     }
     if (m.hunt && m.t > 1) {
       // Hunter mine: crawls toward the nearest tank on the other side
-      const foe = aliveTanks.filter(t => t.alive && !t.under && (t.team !== m.team || (inVs() && rivals(t.slot, m.slot))) && !t.hacked && Math.hypot(t.x - m.x, t.y - m.y) < 520).sort((a, b) => dist(a, m) - dist(b, m))[0];
+      const foe = aliveTanks.filter(t => t.alive && !t.under && (t.team !== m.team || (inPvp() && rivals(t.slot, m.slot))) && !t.hacked && Math.hypot(t.x - m.x, t.y - m.y) < 520).sort((a, b) => dist(a, m) - dist(b, m))[0];
       if (foe) { const d = dist(foe, m) || 1, v = m.hunt * dt, nx = m.x + (foe.x - m.x) / d * v, ny = m.y + (foe.y - m.y) / d * v; if (!bb(nx, m.y)) m.x = nx; if (!bb(m.x, ny)) m.y = ny; m.dir = Math.atan2(foe.y - m.y, foe.x - m.x); }
     }
     const quick = m.team === 'p' && sk('fuse');
     if (m.t > (quick ? 0 : .8)) for (const t of aliveTanks) {
-      if (t.alive && !t.under && (t.team !== m.team || (inVs() && t.team === 'p' && rivals(t.slot, m.slot))) && (t.x - m.x) ** 2 + (t.y - m.y) ** 2 < ((t.r || R) + (quick ? F.trigger(sk('fuse')) : 18)) ** 2) { explode(m); break; }
+      if (t.alive && !t.under && (t.team !== m.team || (inPvp() && t.team === 'p' && rivals(t.slot, m.slot))) && (t.x - m.x) ** 2 + (t.y - m.y) ** 2 < ((t.r || R) + (quick ? F.trigger(sk('fuse')) : 18)) ** 2) { explode(m); break; }
     }
   }
   G.mines = G.mines.filter(m => m.alive);
@@ -3111,8 +3255,8 @@ function update(dt) {
           if (inp.b && slot >= 0) { G.slots[slot] = null; slot = -1; sfx('tick'); }
           if (inp.start) { if (slot < 0) slot = join(dev); if (slot >= 0) startGame(); }
         }
-        if (inp.y && !inVs()) toggleFF();
-        if (inp.mode && slot >= 0) setMode(G.mode === 'coop' ? 'vs' : G.mode === 'vs' ? 'team' : 'coop');
+        if (inp.y && !inTeam()) toggleFF();
+        if (inp.mode && slot >= 0) setMode({ coop: 'vs', vs: 'team', team: 'br', br: 'coop' }[G.mode] || 'coop');
         if (inp.y && slot >= 0 && inTeam()) switchTeam(slot);
         if (slot >= 0 && G.state === 'title') {
           const s = G.slots[slot];
@@ -3131,6 +3275,13 @@ function update(dt) {
       G.timer -= dt; if (G.timer <= 0) G.state = 'play';
       break;
     case 'play': {
+      if (G.mode === 'br' && G.br) {
+        const lost = checkDisconnects();
+        if (lost >= 0) { G.state = 'paused'; G.msg = `The controller for P${lost + 1} disconnected. Reconnect it, then press START.`; break; }
+        let pause = false; eachDevice((dev, inp) => { if (slotOf(dev) >= 0 && inp.start) pause = true; });
+        if (pause) { G.state = 'paused'; G.msg = ''; sfx('tick'); break; }
+        simStep(dt, true); brZone(dt); brCheck(); break;
+      }
       if (inVs()) {
         const lost = checkDisconnects();
         if (lost >= 0) { G.state = 'paused'; G.msg = `The controller for P${lost + 1} disconnected. Reconnect it, then press START.`; break; }
@@ -3201,6 +3352,10 @@ function update(dt) {
       simStep(dt, true);
       G.timer -= dt;
       if (G.timer <= 0) { G.lives--; if (G.lives <= 0) G.state = 'gameover'; else loadLevel(true); }
+      break;
+    case 'brover':
+      simStep(dt, false); G.timer = Math.max(0, G.timer - dt);
+      if (G.timer <= 0) eachDevice((dev, inp) => { if (inp.kb ? inp.join || inp.enter : (inp.a || inp.start)) toTitle(); });
       break;
     case 'vsround':
       simStep(dt, false); G.timer -= dt;
@@ -3339,6 +3494,7 @@ function onHostData(pid, d) {
     case 'voice': p.voice = !!d.on; updateRoster(); break;
     case 'bye': try { p.conn.close(); } catch (e) {} dropPeer(pid, true); break; // left on purpose: tank and slot go away now, not held
     case 'mode': if (G.slots.some(s => s && s.dev.startsWith('r:' + pid + ':'))) setMode(d.m); break;
+    case 'ff': if (G.state === 'title' && G.slots.some(s => s && s.dev.startsWith('r:' + pid + ':'))) toggleFF(); break;
     case 'team': { const s = G.slots[d.slot]; if (s && s.dev.startsWith('r:' + pid + ':')) switchTeam(d.slot); break; }
     case 'pick': if (Object.keys(p.input).length && G.slots.some(s => s && s.dev.startsWith('r:' + pid + ':'))) chooseSkill(d.i | 0); break;
   }
@@ -3396,12 +3552,17 @@ function addRemoteInputs() {
     }
   }
 }
+function snapGrid() {
+  const g = G.grid.length ? G.grid.map(r => r.join('')).join('') : '';
+  if (g === NET.sentGrid && G.time - (NET.sentGridT || 0) < 2) return null; // unchanged: clients keep the one they have
+  NET.sentGrid = g; NET.sentGridT = G.time; return g;
+}
 function sendSnapshot() {
   if (!Object.keys(NET.conns).length) { NET.events = []; return; }
-  broadcast({ t: 'snap', md: G.mode, vs: G.vs, tms: [0, 1, 2, 3].map(k => teamOf(k)), ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
+  broadcast({ t: 'snap', gc: COLS, gr: ROWS, br: G.br ? { cx: r1(G.br.cx), cy: r1(G.br.cy), r: r1(G.br.r), t: r1(G.br.t), place: G.br.place, winner: G.br.winner, total: G.br.total, left: G.br.left } : null, md: G.mode, vs: G.vs, tms: [0, 1, 2, 3].map(k => teamOf(k)), ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
     sk: G.skills, rl: G.reels, as: G.strikes.map(s => [r1(s.x), r1(s.y), r2(s.t), s.team === 'e' ? 1 : 0, s.mortar ? 1 : 0, s.hole ? 1 : 0, s.zone ? 1 : 0, r1(s.r || 0), s.mini ? 1 : 0, s.glue ? 1 : 0, s.smoke ? 1 : 0]),
     pt: (G.portals || []).map(q => [r1(q.ax), r1(q.ay), r1(q.bx), r1(q.by)]), rt: r2(G.reelT), sc: G.skillChoices, cur: G.cursor, nw: G.nextWave, bk: G.bossKill ? 1 : 0,
-    grid: G.grid.length ? G.grid.map(r => r.join('')).join('') : '',
+    grid: snapGrid(),
     sl: G.slots.map(s => s ? [s.dev, s.kills, s.deaths, s.color, s.trail, s.chassis || 'std'] : null),
     tk: G.tanks.filter(t => t.alive).map(t => [t.id, r1(t.x), r1(t.y), r2(t.body), r2(t.turret), t.team === 'p' ? t.slot : t.type, r2(t.recoil), r2(Math.max(0, t.reveal)), r2(t.shield),
       r2(t.charge || 0), t.maxhp ? t.hp : 0, t.maxhp || 0, r2(t.hit || 0), t.armor || 0, t.shState || 0, r1(t.bx || 0), r1(t.by || 0), r2(t.hv || 0), t.ally ? (t.stat ? 4 : t.kami ? 5 : t.decoy ? 6 : 1) : t.half ? 1 + t.half : 0,
@@ -3465,7 +3626,9 @@ function onClientData(d) {
   }
 }
 function applySnap(s) {
-  G.mode = s.md === 'vs' || s.md === 'team' ? s.md : 'coop'; if (Array.isArray(s.tms)) G.teams = s.tms.map(v => v ? 1 : 0); G.vs = s.vs && typeof s.vs === 'object' ? s.vs : null;
+  G.mode = ['vs', 'team', 'br'].includes(s.md) ? s.md : 'coop';
+  if (s.gc && s.gr && (s.gc !== COLS || s.gr !== ROWS)) { setWorld(s.gc, s.gr); NET.lastGrid = null; }
+  G.br = s.br && typeof s.br === 'object' ? s.br : null; if (Array.isArray(s.tms)) G.teams = s.tms.map(v => v ? 1 : 0); G.vs = s.vs && typeof s.vs === 'object' ? s.vs : null;
   const hadAll = !!NET.hostAll; NET.hostAll = !!s.ua;
   if (hadAll !== NET.hostAll) {
     lastOv = null; lastCust = '';
@@ -3478,7 +3641,7 @@ function applySnap(s) {
   G.portals = Array.isArray(s.pt) ? s.pt.map(a => ({ ax: a[0], ay: a[1], bx: a[2], by: a[3], owner: { alive: true } })) : [];
   G.cursor = s.cur | 0; G.nextWave = Array.isArray(s.nw) ? s.nw : []; G.bossKill = !!s.bk;
   if (G.state !== 'reels' || Math.abs(G.reelT - s.rt) > .25) G.reelT = +s.rt || 0;
-  const grid = s.grid || '';
+  const grid = s.grid === null || s.grid === undefined ? NET.lastGrid || '' : s.grid;
   if (grid !== NET.lastGrid) {
     NET.lastGrid = grid; G.grid = [];
     if (grid.length === ROWS * COLS) for (let r = 0; r < ROWS; r++) { G.grid.push([]); for (let c = 0; c < COLS; c++) G.grid[r].push(+grid[r * COLS + c] || 0); }
@@ -3761,6 +3924,7 @@ ov.addEventListener('click', e => {
   b.blur(); unlockAudio();
   if (NET.display && b.dataset.act !== 'title') return; // TV display: everything is done from the phones (except the cheat taps)
   if (b.dataset.act === 'team') { const i = +b.dataset.slot, sl = G.slots[i]; if (sl && isMine(sl.dev)) { if (NET.mode === 'client') send({ t: 'team', slot: i }); else switchTeam(i); } return; }
+  if (b.dataset.act === 'ff') { if (NET.mode === 'client') send({ t: 'ff' }); else if (G.state === 'title' || G.state === 'paused') toggleFF(); return; }
   if (b.dataset.act === 'mode') { if (NET.mode === 'client') send({ t: 'mode', m: b.dataset.m }); else setMode(b.dataset.m); return; }
   if (b.dataset.act === 'padlast') { const c = store.get('rr-last-room', ''); if (c) startPadMode(c); return; }
   if (b.dataset.act === 'skill') { const i = +b.dataset.i; if (NET.mode === 'client') send({ t: 'pick', i }); else chooseSkill(i); return; }
@@ -3792,11 +3956,13 @@ ov.addEventListener('click', e => {
 // ---------- rendering ----------
 function seeded(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 function drawStatic() {
-  const c = sctx; c.setTransform(RS, 0, 0, RS, 0, 0);
+  const sr = W > VW ? Math.min(RS, 1.25) : RS;
+  if (scv.width !== Math.round(W * sr) || scv.height !== Math.round(H * sr)) { scv.width = Math.max(1, Math.round(W * sr)); scv.height = Math.max(1, Math.round(H * sr)); }
+  const c = sctx; c.setTransform(sr, 0, 0, sr, 0, 0);
   c.fillStyle = '#e2d3b2'; c.fillRect(0, 0, W, H);
   for (let r = 0; r < ROWS; r++) for (let k = 0; k < COLS; k++) if ((r + k) % 2) { c.fillStyle = 'rgba(120,90,50,.045)'; c.fillRect(k * TS, r * TS, TS, TS); }
   const rng = seeded(G.level * 97 + 13);
-  for (let i = 0; i < 1600; i++) { c.fillStyle = `rgba(${rng() < .5 ? '110,80,45' : '255,250,235'},${.05 + rng() * .08})`; c.fillRect(rng() * W, rng() * H, 1 + rng() * 1.6, 1 + rng() * 1.6); }
+  for (let i = 0, n = Math.round(1600 * (W * H) / (VW * VH)); i < n; i++) { c.fillStyle = `rgba(${rng() < .5 ? '110,80,45' : '255,250,235'},${.05 + rng() * .08})`; c.fillRect(rng() * W, rng() * H, 1 + rng() * 1.6, 1 + rng() * 1.6); }
   const grid = G.grid;
   if (grid.length) {
     for (let r = 0; r < ROWS; r++) for (let k = 0; k < COLS; k++) if (grid[r][k] === 3) {
@@ -3917,8 +4083,9 @@ function render() {
   if (staticDirty) { drawStatic(); staticDirty = false; }
   const c = ctx;
   c.setTransform(RS, 0, 0, RS, 0, 0);
-  c.clearRect(0, 0, W, H);
-  if (DEMO.on) { c.translate(W / 2, H / 2); c.scale(DEMO.z, DEMO.z); c.translate(-DEMO.cx, -DEMO.cy); } // demo camera
+  c.clearRect(0, 0, VW, VH);
+  if (DEMO.on) { c.translate(VW / 2, VH / 2); c.scale(DEMO.z, DEMO.z); c.translate(-DEMO.cx, -DEMO.cy); } // demo camera
+  else if (CAM.on) { c.translate(VW / 2, VH / 2); c.scale(CAM.z, CAM.z); c.translate(-CAM.cx, -CAM.cy); } // follow camera (Battle Royale)
   const sx = G.shake ? rnd(-G.shake, G.shake) * .5 : 0, sy = G.shake ? rnd(-G.shake, G.shake) * .5 : 0;
   c.translate(sx, sy);
   c.drawImage(scv, -2, -2, W + 4, H + 4);
@@ -4172,6 +4339,7 @@ function render() {
     c.beginPath(); c.arc(s.x, s.y, rr, 0, TAU); c.moveTo(s.x - rr - 8, s.y); c.lineTo(s.x + rr + 8, s.y); c.moveTo(s.x, s.y - rr - 8); c.lineTo(s.x, s.y + rr + 8); c.stroke();
     c.globalAlpha = 1;
   }
+  if (G.mode === 'br' && G.br) drawZone(c);
   for (const t of G.tanks) if (t.alive && t.team === 'p' && !t.ally) label(t.x, t.y - (t.half ? 22 : 30), `P${t.slot + 1}`, slotColor(t.slot), t.half ? .8 : 1);
   const boss = G.tanks.find(t => t.alive && t.boss);
   if (boss && boss.maxhp) {
@@ -4188,6 +4356,7 @@ function render() {
     c.moveTo(kb.mx - 13, kb.my); c.lineTo(kb.mx - 5, kb.my); c.moveTo(kb.mx + 5, kb.my); c.lineTo(kb.mx + 13, kb.my);
     c.moveTo(kb.mx, kb.my - 13); c.lineTo(kb.mx, kb.my - 5); c.moveTo(kb.mx, kb.my + 5); c.lineTo(kb.mx, kb.my + 13); c.stroke();
   }
+  if (G.mode === 'br' && G.br && G.state !== 'title') drawBrHud(c);
 }
 const enemyName = k => (ETYPES[k] || ETYPES.a).name;
 function drawReels() {
@@ -4269,12 +4438,12 @@ function setText(el, v) { v = String(v); if (el._v !== v) { el._v = v; el.textCo
 function setAttr(el, k, v) { if (el.dataset[k] !== v) el.dataset[k] = v; }
 function updateHud() {
   const inGame = G.state !== 'title';
-  setText(hud.stage, inGame ? (inVs() && G.vs ? 'R' + G.vs.round : G.level) : '–');
+  setText(hud.stage, inGame ? (G.mode === 'br' && G.br ? 'BR' : inVs() && G.vs ? 'R' + G.vs.round : G.level) : '–');
   setText(hud.name, inGame && isBossLevel(G.level) ? 'Boss' : '');
   setText(hud.room, NET.display ? 'Room ' + NET.code : '');
-  setText(hud.en, inGame ? G.tanks.filter(t => t.alive && t.team === 'e').length : '–');
+  setText(hud.en, inGame ? (G.mode === 'br' && G.br ? G.br.left : G.tanks.filter(t => t.alive && t.team === 'e').length) : '–');
   setText(hud.lives, inGame && !inVs() ? G.lives : '–');
-  setText(hud.ff, inTeam() && G.state !== 'title' ? 'No friendly fire in teams' : G.ff ? 'Friendly fire on' : 'Friendly fire off'); setAttr(hud.ff, 'on', G.ff && !(inTeam() && G.state !== 'title') ? '1' : '0');
+  setText(hud.ff, G.ff ? 'Friendly fire on' : 'Friendly fire off'); setAttr(hud.ff, 'on', G.ff ? '1' : '0');
   hud.chips.forEach((chip, i) => {
     const s = G.slots[i];
     const between = G.state === 'reels' || G.state === 'skill';
@@ -4319,9 +4488,9 @@ function slotCardInner(i) {
   }
   return `<div class="slot on" style="--c:${col[1]}"><div class="pn">P${i + 1}</div><div class="dv">${esc(devLabel(s.dev))}</div>${cust}</div>`;
 }
-const MODES = [['coop', 'Co-op'], ['vs', 'Versus'], ['team', 'Teams']];
+const MODES = [['coop', 'Co-op'], ['vs', 'Versus'], ['team', 'Teams'], ['br', 'Battle Royale']];
 const modeChips = () => `<span>${MODES.map(([m, n]) => `<button type="button" class="mchip${G.mode === m ? ' sel' : ''}" data-act="mode" data-m="${m}">${n}</button>`).join(' ')}</span>`;
-const modeBlurb = () => inTeam() ? 'Team Red vs Team Blue, no friendly fire, first team to 3 round wins' : inVs() ? 'players fight each other, first to 3 round wins' : 'everyone fights the enemy tanks together';
+const modeBlurb = () => G.mode === 'br' ? 'a giant map with computer tanks and a shrinking zone, last tank standing wins' : inTeam() ? 'Team Red vs Team Blue, no friendly fire, first team to 3 round wins' : inVs() ? 'players fight each other, first to 3 round wins' : 'everyone fights the enemy tanks together';
 // Versus scoreboard: round wins per player
 function vsBoard() {
   if (!G.vs) return '';
@@ -4329,8 +4498,19 @@ function vsBoard() {
   return `<div class="vsboard">${G.slots.map((sl, i) => sl ? `<b style="color:${COLORS[sl.color][1]}">P${i + 1}</b><span class="pips">${'●'.repeat(G.vs.wins[i] || 0)}${'○'.repeat(Math.max(0, G.vs.target - (G.vs.wins[i] || 0)))}</span>` : '').join('')}</div>`;
 }
 function overlayHTML() {
-  const ffTxt = `${BY} <span class="k">F</span> Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b>`;
+  const ffTxt = `<button type="button" class="mchip" data-act="ff">${inTeam() ? '' : `${BY} <span class="k">F</span> `}Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b></button>`;
   if (NET.display && G.state === 'title') return lobbyHTML();
+  if (G.mode === 'br' && G.br) {
+    if (G.state === 'intro') return `<div class="panel banner"><div class="eyebrow">Battle Royale</div><h2>${G.br.total} tanks</h2><div class="note">Last tank standing wins. Stay inside the zone: it starts shrinking in 30 seconds.</div></div>`;
+    if (G.state === 'brover') {
+      const w = G.br.winner, sl = w >= 0 ? G.slots[w] : null, solo = joinedCount() === 1;
+      const rows = G.slots.map((x, i) => x ? `<span style="color:${COLORS[x.color][1]}">P${i + 1}</span><span>#${G.br.place[i] || '?'}</span><span>${x.kills}</span>` : '').join('');
+      const head = sl ? (solo ? 'Victory! Last tank standing!' : `P${w + 1} wins!`) : solo ? `Eliminated · #${G.br.place[G.slots.findIndex(Boolean)] || '?'} of ${G.br.total}` : 'The computer tanks win';
+      return `<div class="panel banner"><div class="eyebrow">Battle Royale · ${G.br.total} tanks</div><h2${sl ? ` style="color:${COLORS[sl.color][1]}"` : ''}>${head}</h2>
+        <div class="stats"><span class="h">Tank</span><span class="h">Place</span><span class="h">Kills</span>${rows}</div>
+        ${G.timer <= 0 ? `<div class="go">Press ${BA} or <span class="k">ENTER</span> for the title screen</div>` : ''}</div>`;
+    }
+  }
   if (inVs() && G.vs) {
     if (G.state === 'intro') return `<div class="panel banner"><div class="eyebrow">${G.vs.team ? 'Teams' : 'Versus'} · first to ${G.vs.target}</div><h2>Round ${G.vs.round}</h2>${vsBoard()}<div class="note">Last tank standing wins the round.</div></div>`;
     if (G.state === 'vsround') {
@@ -4370,7 +4550,7 @@ function overlayHTML() {
         ${NET.mode === 'host' ? `<div class="qr">${qrImg(NET.code)}<span class="note">Phones can be controllers: scan this code with a phone camera, then press A on the phone to join.</span></div>` : `<p class="sub">Endless co-op tank combat for up to four players. Shells bounce off walls, mines clear crates, and a destroyed tank sits out until the next level. After every level the slot machines pick the next wave, and solo players pick a skill every 3 levels. A boss arrives every 10 levels.</p>`}
         <div class="slots">${[0, 1, 2, 3].map(slotCard).join('')}</div>
         <div class="row">${modeChips()}<span class="note"><span class="k">X</span> or ⓧ switches mode · ${modeBlurb()}${inTeam() ? ` · ${BY} <span class="k">F</span> switches your team` : ''}</span></div>
-        <div class="row"><span>${inTeam() ? 'Friendly fire: <b>off for teammates</b>' : inVs() ? 'Friendly fire: <b>always on</b>' : ffTxt}</span><span class="note">D-pad ◀ ▶ color, ▲ ▼ trail, <span class="k">LB</span> <span class="k">RB</span> or <span class="k">Z</span> <span class="k">C</span> tank.</span></div>
+        <div class="row"><span>${ffTxt}${inPvp() ? ` <span class="note">(${inTeam() ? 'on: you and your teammates can hit each other' : 'on: your own shells can hit you'})</span>` : ''}</span><span class="note">D-pad ◀ ▶ color, ▲ ▼ trail, <span class="k">LB</span> <span class="k">RB</span> or <span class="k">Z</span> <span class="k">C</span> tank.</span></div>
         <div class="go">${inVs() && joinedCount() < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press ${BA} to join` : inTeam() && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams with Y / F' : joinedCount() ? `Press ${ST} or <span class="k">ENTER</span> to ${inVs() ? 'fight' : 'deploy'}` : `Press ${BA} to join`}</div>
         ${G.msg ? `<div class="warn">${esc(G.msg)}</div>` : ''}
         ${allTanksOpen() ? `<div class="note"><b>UNLOCKALL is on: every tank is unlocked${NET.mode === 'client' && !CHEAT.all ? ' (the host turned it on)' : ''}.</b></div>` : ''}
@@ -4535,9 +4715,9 @@ function demoCamera(dt, pl) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   const pad = 70, bw = Math.max(260, x1 - x0 + pad * 2), bh = Math.max(170, y1 - y0 + pad * 2);
-  const zt = clamp(Math.min(W / bw, H / bh), 1, 2.4);
+  const zt = clamp(Math.min(VW / bw, VH / bh), 1, 2.4);
   DEMO.z += (zt - DEMO.z) * Math.min(1, dt * (zt < DEMO.z ? 4 : 1.2)); // zoom out quickly, back in gently
-  const hw = W / 2 / DEMO.z, hh = H / 2 / DEMO.z;
+  const hw = VW / 2 / DEMO.z, hh = VH / 2 / DEMO.z;
   const cx = clamp((x0 + x1) / 2, hw, W - hw), cy = clamp((y0 + y1) / 2, hh, H - hh);
   DEMO.cx += (cx - DEMO.cx) * Math.min(1, dt * 3); DEMO.cy += (cy - DEMO.cy) * Math.min(1, dt * 3);
   DEMO.cx = clamp(DEMO.cx, hw, W - hw); DEMO.cy = clamp(DEMO.cy, hh, H - hh);
@@ -4617,7 +4797,7 @@ function updateCust() {
   if (document.body.classList.contains('cust') !== on) document.body.classList.toggle('cust', on);
   if (!on) { lastCust = ''; return; }
   const i = myPadSlot(), sl = i >= 0 ? G.slots[i] : null, n = joinedCount(), unl = unlockedChassis();
-  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k, myDevKey(), G.mode, i >= 0 ? teamOf(i) : ''].join('|');
+  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k, myDevKey(), G.mode, i >= 0 ? teamOf(i) : '', G.ff].join('|');
   if (key !== lastCust) { lastCust = key; if (sl) updateGarage(i, sl, n, unl); else { padCustEl.innerHTML = custHTML(i, sl, n, unl); PREVIEW.k = null; } }
 }
 // The garage keeps its preview window (a live demo) between changes; only the text and pickers are redrawn
@@ -4658,6 +4838,7 @@ function updateGarage(i, sl, n, unl) {
   }).join('');
   $('#pc-right').innerHTML = `<h3>Mode</h3><div class="chip-row">${MODES.map(([m, nm]) => `<button type="button" class="pchip${G.mode === m ? ' sel' : ''}" data-pc="mode" data-v="${m}">${nm}</button>`).join('')}</div>
     <p class="pc-desc">${MODES.find(m => m[0] === G.mode)[1]}: ${modeBlurb()}.</p>
+    <h3>Friendly fire</h3><div class="chip-row"><button type="button" class="pchip${G.ff ? ' sel' : ''}" data-pc="ff">${G.ff ? 'On' : 'Off'}</button><span class="pc-desc" style="align-self:center">${inPvp() ? (G.ff ? 'Your own shells can hit you' + (inTeam() ? ' and your teammates' : '') + '.' : 'Your shells only hit opponents.') : (G.ff ? 'Players can hit each other.' : 'Players can\'t hit each other.')}</span></div>
     ${inTeam() ? `<h3>Your team</h3><div class="chip-row">${TEAMS.map(([nm, col], tm) => `<button type="button" class="pchip${teamOf(i) === tm ? ' sel' : ''}" style="${teamOf(i) === tm ? `background:${col};border-color:${col};color:#fff` : `color:${col}`}" data-pc="team" data-v="${tm}">Team ${nm}</button>`).join('')}</div>` : ''}
     <h3>Color · ${COLORS[sl.color][0]}</h3><div class="sw-row">${sw}</div>
     <h3>Shell trail</h3><div class="chip-row">${tr}</div>
@@ -4683,6 +4864,7 @@ padCustEl.addEventListener('click', e => {
     case 'leave': pressAsMe('b'); break;
     case 'leaveroom': armLeave(b); break;
     case 'mode': send({ t: 'mode', m: v }); break;
+    case 'ff': send({ t: 'ff' }); break;
     case 'team': if (i >= 0 && teamOf(i) !== +v) send({ t: 'team', slot: i }); break;
     case 'color': if (i >= 0) setPref(i, { color: +v }); break;
     case 'trail': if (i >= 0) setPref(i, { trail: +v }); break;
@@ -4697,7 +4879,7 @@ function updateTouchUi() {
   updateCust();
   if (NET.display) { const playing = G.state !== 'title'; if (document.body.classList.contains('playing') !== playing) document.body.classList.toggle('playing', playing); }
   if (!TOUCH.on) return;
-  const mode = PAD.mode ? (document.body.classList.contains('cust') ? 'cust' : myIsGamepad() ? 'gp' : 'pad') : ['play', 'intro', 'clear', 'fail', 'vsround', 'vsover'].includes(G.state) ? 'play' : 'menu';
+  const mode = PAD.mode ? (document.body.classList.contains('cust') ? 'cust' : myIsGamepad() ? 'gp' : 'pad') : ['play', 'intro', 'clear', 'fail', 'vsround', 'vsover', 'brover'].includes(G.state) ? 'play' : 'menu';
   if (mode !== lastTouchMode) { lastTouchMode = mode; touchEl.dataset.mode = mode; }
   if (PAD.mode) updatePadUi();
 }
@@ -4742,6 +4924,8 @@ function updatePadUi() {
       : G.state === 'reels' ? 'Spinning up the next wave. Press A to skip.'
       : G.state === 'gameover' ? 'Game over. Press A to go back to the lobby.'
       : G.state === 'clear' ? 'Level cleared!'
+      : G.state === 'brover' && G.br ? (G.br.winner === i ? 'You win! Last tank standing!' : `You placed #${G.br.place[i] || '?'} of ${G.br.total}.`) + ' Press A to go back to the lobby.'
+      : G.mode === 'br' && G.br ? `Battle Royale · ${G.br.left} tanks left. Stay inside the zone (purple ring). Left stick moves, right stick aims (push far to fire), A lays a mine.`
       : G.state === 'vsround' && G.vs && G.vs.team ? (G.vs.last === teamOf(i) ? 'Your team won the round!' : G.vs.last >= 0 ? `Team ${TEAMS[G.vs.last][0]} won the round.` : 'Draw!') + ' Next round coming up.'
       : G.state === 'vsover' && G.vs && G.vs.team ? (G.vs.champ === teamOf(i) ? 'Your team wins the match!' : `Team ${TEAMS[G.vs.champ][0]} wins the match.`) + ' Press A to go back to the lobby.'
       : G.state === 'vsround' && G.vs ? (G.vs.last === i ? 'You won the round!' : G.vs.last >= 0 ? `P${G.vs.last + 1} won the round.` : 'Draw!') + ` Next round coming up.`
@@ -4802,7 +4986,7 @@ function lobbyHTML() {
       <div class="note">Scan the QR code with a phone camera, or open <b>${esc(location.host + location.pathname)}</b> on the phone, tap <b>Play online</b>, enter the code and tap <b>Use this phone as a controller</b>.</div></div></div>
     <div class="slots">${[0, 1, 2, 3].map(card).join('')}</div>
     <div class="note">Mode: <b>${MODES.find(m => m[0] === G.mode)[1]}</b> · ${modeBlurb()}. Switch it in the phone garage.</div>
-    <div class="go">${inVs() && n < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press A on your phone to join` : inTeam() && n && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams in the phone garage' : n ? `${n}/4 ready · press ☰ on any joined phone to ${inVs() ? 'fight' : 'start'}` : 'Press A on your phone to join'}</div>
+    <div class="go">${G.mode === 'br' ? (n ? `${n}/4 ready · press ☰ on any joined phone to start` : 'Press A on your phone to join') : inVs() && n < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press A on your phone to join` : inTeam() && n && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams in the phone garage' : n ? `${n}/4 ready · press ☰ on any joined phone to ${inVs() ? 'fight' : 'start'}` : 'Press A on your phone to join'}</div>
     ${n >= 4 ? '<div class="full">All 4 player slots are full.</div>' : ''}
     <div class="note">${phones} phone${phones === 1 ? '' : 's'} connected${waiting > 0 ? ` · ${waiting} not playing yet` : ''}. Keep this screen awake with the game open.${canFullscreen() ? ' Tap <b>Full screen</b> at the top for a cleaner TV picture.' : ''}</div>
   </div>`;
@@ -4862,12 +5046,13 @@ function frame(now) {
     update(dt);
     if (NET.mode === 'host') { NET.snapT -= dt; if (NET.snapT <= 0) { NET.snapT = 1 / 30; sendSnapshot(); } }
   }
+  updateCamera(dt); syncMouse();
   if (!PAD.mode) { render(); updateHud(); updateOverlay(); }
   endInputFrame();
   requestAnimationFrame(frame);
 }
 addEventListener('beforeunload', () => { try { if (NET.peer) NET.peer.destroy(); } catch (e) {} });
-if (location.hash === '#debug') window.RR_DEBUG = { G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS };
+if (location.hash === '#debug') window.RR_DEBUG = { CAM, G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS };
 resize(); renderNet();
 if (DEMO.on) startDemo(); else { let again = null; try { again = sessionStorage.getItem('rr-pad'); } catch (e) {}
   const m = /^#pad=([A-Za-z0-9]{5})$/.exec(location.hash); if (m) startPadMode(m[1]); else if (again) startPadMode(again); else { const last = store.get('rr-last-room', ''); if (typeof last === 'string' && /^[A-Z0-9]{5}$/.test(last)) codeIn.value = last; } }

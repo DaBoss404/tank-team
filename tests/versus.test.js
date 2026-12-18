@@ -40,9 +40,16 @@ const FAKE_PAD = () => { const mk = i => ({ index: i, id: 'Xbox Wireless Control
   const setup = await G(() => { const t = RR_DEBUG.G.tanks; const a = t.find(x => x.slot === 0 && x.team === 'p'), c = t.find(x => x.slot === 1 && x.team === 'p'); return { enemies: t.filter(x => x.team === 'e').length, apart: Math.round(Math.hypot(a.x - c.x, a.y - c.y)), ff: RR_DEBUG.G.ff }; });
   check('arena has no enemy tanks', setup.enemies === 0, JSON.stringify(setup));
   check('players start in opposite corners', setup.apart > 600, JSON.stringify(setup));
-  check('friendly fire is on during Versus', setup.ff === true);
+  check('friendly fire stays off in Versus unless you turn it on', setup.ff === false);
   await until(() => G(() => RR_DEBUG.G.state === 'play'), 4000);
 
+  // your own shell can't hurt you (friendly fire off), but does with friendly fire on
+  const ownShot = () => p.evaluate(async () => { const G = RR_DEBUG.G, a = G.tanks.find(x => x.team === 'p' && x.slot === 0 && !x.ally); a.shield = 0; a.armor = 0;
+    G.bullets.push({ id: ++G.idSeq, x: a.x - 40, y: a.y, dx: 1, dy: 0, speed: 300, bounces: 0, owner: a, team: 'p', slot: 0, kind: 'shell', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300, free: true });
+    await new Promise(r => setTimeout(r, 400)); return a.alive; });
+  check('your own bounced shell does not hurt you', await ownShot());
+  check('...but it does with friendly fire on', await (async () => { await p.evaluate(() => { RR_DEBUG.G.ff = true; }); const alive = await ownShot(); await p.evaluate(() => { RR_DEBUG.G.ff = false; const G = RR_DEBUG.G, a = G.tanks.find(x => x.team === 'p' && x.slot === 0 && !x.ally); a.alive = true; G.state = 'play'; G.vs.wins = [0, 0, 0, 0]; }); return !alive; })());
+  await wait(300); await p.evaluate(() => { const G = RR_DEBUG.G; G.state = 'play'; G.vs.wins = [0, 0, 0, 0]; G.vs.last = -1; });
   // P1 shoots P2: round goes to P1
   const shootAt = (from, to) => p.evaluate(([f, t]) => { const G = RR_DEBUG.G, a = G.tanks.find(x => x.team === 'p' && x.slot === f && !x.ally), c = G.tanks.find(x => x.team === 'p' && x.slot === t && !x.ally); c.shield = 0; c.armor = 0; a.shield = 99;
     const ang = Math.atan2(c.y - a.y, c.x - a.x); G.bullets.push({ id: ++G.idSeq, x: c.x - Math.cos(ang) * 40, y: c.y - Math.sin(ang) * 40, dx: Math.cos(ang), dy: Math.sin(ang), speed: 300, bounces: 0, owner: a, team: 'p', slot: f, kind: 'shell', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300, free: true }); }, [from, to]);
@@ -102,7 +109,7 @@ const FAKE_PAD = () => { const mk = i => ({ index: i, id: 'Xbox Wireless Control
   await wait(1700); await p.keyboard.press('Enter'); await until(() => G(() => RR_DEBUG.G.state === 'title'));
 
   // Co-op still works
-  await p.keyboard.press('KeyX'); await wait(150); await p.keyboard.press('Enter');
+  await p.click('[data-act="mode"][data-m="coop"]'); await wait(150); await p.keyboard.press('Enter');
   check('Co-op still starts with enemy tanks', await until(() => G(() => RR_DEBUG.G.mode === 'coop' && RR_DEBUG.G.tanks.some(t => t.team === 'e')), 4000));
   await ctx.close();
 

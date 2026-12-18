@@ -21,7 +21,7 @@ Fight your friends instead of the enemy tanks. On the title screen, switch **Co-
 - Each round is a random arena with no enemy tanks; players start in different corners with a moment of shield.
 - Last tank standing wins the round; the first player to 3 round wins is the champion.
 - Every tank's real weapon and special works against other players (homing shells, lightning, drones, minions, crawling mines, beams, blasts and so on). Your own minions, turrets and Hive halves never hurt you.
-- Friendly fire is always on in Versus and goes back to your Co-op setting afterwards. There are no skills, slot machines or lives, and Versus kills never count toward tank unlocks.
+- Your shells always hit opponents but never hurt you, unless you turn **friendly fire** on (then your own shells, and in Teams your teammates', can hit you). There are no skills, slot machines or lives, and Versus kills never count toward tank unlocks.
 - Works locally, online and in TV mode.
 
 ### Teams
@@ -29,8 +29,18 @@ Fight your friends instead of the enemy tanks. On the title screen, switch **Co-
 Switch the mode to **Teams** (press X once more after Versus, or tap **Teams**) for Team Red vs Team Blue. P1 and P3 start on Red, P2 and P4 on Blue; switch your team on the title screen with the **Team ⇄** button on your player card, **Y** on a controller or **F** on the keyboard (in TV mode, with the **Your team** buttons in the phone garage). Both teams need at least one player, so 2v2, 2v1 and 1v1 all work.
 
 - Teammates start on the same side of the arena and each tank wears a ring in its team color.
-- No friendly fire: teammates' shells, blasts and mines never hurt each other.
+- Teammates' shells, blasts and mines don't hurt each other unless friendly fire is on (in Teams, click the friendly fire button; Y / F switches teams).
 - The last team with a tank standing wins the round; the first team to 3 round wins takes the match.
+
+## Battle Royale
+
+Pick **Battle Royale** on the title screen (or in the phone garage) and press Start; you can play alone or with up to 3 friends.
+
+- A giant map (60 x 40 tiles, six times a normal level), different every match, full of wooden blocks, crates and pits.
+- You and everyone who joined are dropped far apart, along with 8 to 16 computer tanks of all kinds. Computer tanks only notice you when you get close.
+- The screen follows your tank. With more than one player on the same screen (or on the TV), it zooms out to keep everyone in view; online players each follow their own tank. A minimap in the corner shows the zone and every tank.
+- The zone (purple ring) starts shrinking after 30 seconds. Stay outside it for 3 seconds and the storm destroys your tank.
+- Players can fight each other as well as the computer tanks. Last tank standing wins; everyone else gets their placement.
 
 ## Controls
 
@@ -88,6 +98,7 @@ node tests/tv-host.test.js
 node tests/turn-api.test.js
 node tests/tanks.test.js
 node tests/versus.test.js
+node tests/br.test.js
 ```
 
 ## Online play
