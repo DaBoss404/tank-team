@@ -61,6 +61,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #frame{position:relative;container-type:size;box-shadow:0 0 0 1px #000,0 18px 50px rgba(0,0,0,.55);border-radius:6px;overflow:hidden;background:#e2d3b2}
 #cv{display:block;width:100%;height:100%;cursor:crosshair}
 #overlay button{pointer-events:auto}
+#ach{position:fixed;inset:0;background:rgba(10,8,6,.72);display:grid;place-items:center;z-index:20;padding:16px}
+#ach[hidden]{display:none}
+#ach .net-card{max-height:calc(100vh - 40px);overflow-y:auto;touch-action:pan-y}
+.achlist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.achlist li{display:grid;grid-template-columns:28px 1fr;gap:2px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:6px;opacity:.6}
+.achlist li.got{opacity:1;border-color:#8a6d1f;background:rgba(242,185,15,.08)}
+.achlist li .ic{grid-row:span 2;font-size:20px;text-align:center}
+.achlist li b{font-size:14px}.achlist li span{font-size:12px;color:var(--muted)}
 #overlay{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:clamp(10px,1.6cqw,17px)}
 #legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 22px;font-size:12px;color:var(--muted)}
 #legend > div{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:center}
@@ -341,6 +349,14 @@ body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user
     <label class="lockrow" id="net-lockrow"><input type="checkbox" id="net-lock"> <span>Keep the same room code every time <b id="net-lock-code"></b></span></label>
     <p class="note" id="net-relay"></p>
     <div class="btnrow"><button id="net-leave" class="pbtn ghost" type="button" hidden>Leave room</button><button id="net-close" class="pbtn ghost" type="button">Close</button></div>
+  </div>
+</div>
+<div id="ach" hidden>
+  <div class="net-card" role="dialog" aria-modal="true" aria-labelledby="ach-title">
+    <h3 id="ach-title">Achievements</h3>
+    <p class="note" id="ach-sum"></p>
+    <ul class="achlist" id="ach-list"></ul>
+    <div class="btnrow"><button id="ach-close" class="pbtn ghost" type="button">Close</button></div>
   </div>
 </div>
 <div id="cheat" hidden>
@@ -711,16 +727,62 @@ const CHASSIS = {
   nap:  { name: 'Napalm',    desc: 'Elite. Shells burst into burning ground that destroys enemies who drive through it.', elite: true, wpn: 'napalm', kind: 'shell', spd: 1, bnc: 0, cd: 2, unlock: { kills: 600 } },
   rst:  { name: 'Railstorm', desc: 'Elite. Fires 3 instant rail beams in a fan.', elite: true, beam: 0, beams: 3, cd: 8.5, unlock: { level: 35 } },
   sfl:  { name: 'Starfall',  desc: 'Elite. Calls down a rain of 5 blasts around where you aim, over walls.', elite: true, starfall: true, cd: 15, unlock: { kills: 1000 } },
+  omg:  { name: 'Omega',     desc: 'Secret. Earned by completing every achievement. Fires a fan of 3 homing shells that go through everything, bounce twice and speed up; has 2 armor plates and a bubble shield that recharges, and drives fast.', elite: true, secret: true, swarm: 3, spread: .32, pierce: 99, home: 3, bnc: 2, accel: .12, armor: 2, bubble: 5, bubbles: 1, drive: 1.15, cd: .85, unlock: { ach: true } },
   hack: { name: 'Hacker',    desc: 'Elite. Fires a hack dart that turns an enemy to your side for 8 seconds; it fights for you, then self-destructs.', elite: true, hack: true, hackT: 8, cd: 1.8, unlock: { level: 45 } },
   dsc:  { name: 'Razor Disc',desc: 'Elite. A disc that cuts through everything, speeds up on every bounce, and fires a shot at the nearest enemy each time.', elite: true, wpn: 'disc', kind: 'saw', spd: .9, bnc: 5, pierce: 99, ammo: 2, cd: 1.8, hr: 5, unlock: { level: 40 } },
   cmd:  { name: 'Plasma',    desc: 'Elite. A big plasma orb that passes through enemies and explodes where it stops.', elite: true, wpn: 'plasma', kind: 'plasma', spd: .75, bnc: -1, pierce: 99, ammo: 2, life: 2.2, cd: 2.4, hr: 6, unlock: { level: 25 } },
 };
-const CHASSIS_ORDER = ['std', 'vet', 'reb', 'iron', 'twn', 'hunt', 'spr', 'prc', 'cmd', 'thn', 'ion', 'shu', 'car', 'nap', 'rst', 'sfl', 'dsc', 'hack', 'c', 'm', 's', 'h', 'f', 'v', 'x', 'z', 'q', 'k', 'w', 'g', 'j', 'n', 'l', 'i', 'u', 'sie', 'kam', 'mag', 'gen', 'bur', 'eng', 'sal', 'orbt', 'dbl', 'frz', 'cln', 'pls', 'rfl', 'hnt', 'fsh'];
+const CHASSIS_ORDER = ['std', 'vet', 'reb', 'iron', 'twn', 'hunt', 'spr', 'prc', 'cmd', 'thn', 'ion', 'shu', 'car', 'nap', 'rst', 'sfl', 'dsc', 'hack', 'omg', 'c', 'm', 's', 'h', 'f', 'v', 'x', 'z', 'q', 'k', 'w', 'g', 'j', 'n', 'l', 'i', 'u', 'sie', 'kam', 'mag', 'gen', 'bur', 'eng', 'sal', 'orbt', 'dbl', 'frz', 'cln', 'pls', 'rfl', 'hnt', 'fsh'];
 const KILL_TANKS = CHASSIS_ORDER.filter(k => k !== 'std' && !CHASSIS[k].unlock);
 const ELITE_TANKS = CHASSIS_ORDER.filter(k => CHASSIS[k].unlock);
 let BEST = Object.assign({ level: 0, kills: 0 }, store.get('rr-best-v1', {}) || {});
-const eliteOk = k => { const u = CHASSIS[k].unlock; return u.level ? BEST.level >= u.level : BEST.kills >= u.kills; };
-const eliteNeed = k => { const u = CHASSIS[k].unlock; return u.level ? `reach level ${u.level}` : `${Math.min(BEST.kills, u.kills)}/${u.kills} total kills`; };
+const eliteOk = k => { const u = CHASSIS[k].unlock; return u.ach ? achAll() : u.level ? BEST.level >= u.level : BEST.kills >= u.kills; };
+const eliteNeed = k => { const u = CHASSIS[k].unlock; return u.ach ? `${achCount()}/${ACH.length} achievements` : u.level ? `reach level ${u.level}` : `${Math.min(BEST.kills, u.kills)}/${u.kills} total kills`; };
+// ---------- achievements (saved on each device, like unlocks; earning all of them unlocks Omega) ----------
+const ACH = [
+  ['first', 'First Blood', 'Destroy your first enemy tank.'],
+  ['lvl10', 'Getting Started', 'Reach level 10.'],
+  ['lvl25', 'Veteran', 'Reach level 25.'],
+  ['lvl50', 'Legend', 'Reach level 50.'],
+  ['boss', 'Giant Slayer', 'Defeat a boss.'],
+  ['eboss', 'Elite Slayer', 'Defeat an elite boss (every 50th level).'],
+  ['k100', 'Centurion', 'Destroy 100 tanks in total.'],
+  ['k1000', 'Tank Buster', 'Destroy 1,000 tanks in total.'],
+  ['unlock10', 'Collector', 'Unlock 10 tanks by destroying 20 of a type.'],
+  ['unlock20', 'Arsenal', 'Unlock 20 tanks by destroying 20 of a type.'],
+  ['mythic', 'Mythical', 'Pick a Mythic skill.'],
+  ['online', 'Party Time', 'Play online with someone else.'],
+  ['vs', 'Champion', 'Win a Versus match.'],
+  ['team', 'Team Player', 'Win a Teams match.'],
+  ['br', 'Last One Standing', 'Win a Battle Royale.'],
+  ['catch', 'Catch of the Day', 'Reel a tank into the Fisherman\'s spikes and destroy it.'],
+];
+let ACHS = store.get('rr-ach-v1', {}) || {};
+const achCount = () => ACH.filter(a => ACHS[a[0]]).length;
+const achAll = () => achCount() === ACH.length;
+const cheatsOn = () => !!(CHEAT.all || CHEAT.god || CHEAT.level > 1 || CHEAT.lives || (typeof NET !== 'undefined' && NET.hostAll));
+function grantAch(id) {
+  if (ACHS[id] || !ACH.some(a => a[0] === id) || cheatsOn() || (typeof DEMO !== 'undefined' && DEMO.on)) return;
+  const before = achAll(); ACHS[id] = Date.now(); store.set('rr-ach-v1', ACHS);
+  const a = ACH.find(x => x[0] === id);
+  G.parts.push({ kind: 'text', x: W / 2, y: 110, vx: 0, vy: -10, life: 4, max: 4, size: 0, grow: 0, color: '#f2b90f', text: 'ACHIEVEMENT: ' + a[1].toUpperCase() });
+  if (!before && achAll()) G.parts.push({ kind: 'text', x: W / 2, y: 140, vx: 0, vy: -10, life: 5, max: 5, size: 0, grow: 0, color: '#4ade80', text: 'SECRET TANK UNLOCKED: OMEGA' });
+  playSfx('legend'); lastOv = null; if (typeof lastCust !== 'undefined') lastCust = '';
+}
+// Achievements that come from saved progress on this device
+let achT = 0;
+function checkAch(dt) {
+  achT -= dt; if (achT > 0) return; achT = .5;
+  if (BEST.kills >= 1) grantAch('first');
+  if (BEST.level >= 10) grantAch('lvl10'); if (BEST.level >= 25) grantAch('lvl25'); if (BEST.level >= 50) grantAch('lvl50');
+  if (BEST.kills >= 100) grantAch('k100'); if (BEST.kills >= 1000) grantAch('k1000');
+  const real = KILL_TANKS.filter(k => (KILLS[k] || 0) >= KILL_NEED).length;
+  if (real >= 10) grantAch('unlock10'); if (real >= 20) grantAch('unlock20');
+  if (NET.mode !== 'off' && NET.roster.length >= 2 && G.state !== 'title') grantAch('online');
+}
+// Achievements earned in a game: the host sends them to whoever's device should get them
+const achFor = (dev, id) => emit({ t: 'ach', dev, id, ch: cheatsOn() ? 1 : 0 });
+const achAllPlayers = id => G.slots.forEach(sl => { if (sl) achFor(sl.dev, id); });
 // After a best-ever record improves, announce any elite tanks it unlocked
 function saveBest(before) {
   store.set('rr-best-v1', BEST);
@@ -1240,6 +1302,7 @@ function applyFx(e) {
     case 'ring': G.parts.push({ kind: 'ring', x: e.x, y: e.y, vx: 0, vy: 0, life: .5, max: .5, size: 8, grow: 90, color: e.c, drag: 0 }); break;
     case 'sc': G.scorch.push({ x: e.x, y: e.y, r: e.r }); break;
     case 'reset': G.parts = []; G.marks = []; G.scorch = []; break;
+    case 'ach': if (isMine(e.dev) && !e.ch) grantAch(e.id); break;
     case 'kc':
       if (DEMO.on) break; // practice targets in the garage preview never count toward unlocks
       // count kills toward tank unlocks on the computer that owns the player who made the kill
@@ -1515,7 +1578,7 @@ function vsCheck() {
   const w = alive.size ? [...alive][0] : -1;
   G.vs.last = w;
   if (w >= 0) G.vs.wins[w]++;
-  if (w >= 0 && G.vs.wins[w] >= G.vs.target) { G.vs.champ = w; G.state = 'vsover'; G.timer = 1.5; sfx('legend'); }
+  if (w >= 0 && G.vs.wins[w] >= G.vs.target) { G.vs.champ = w; G.state = 'vsover'; G.timer = 1.5; sfx('legend'); G.slots.forEach((sl, i) => { if (sl && (G.vs.team ? teamOf(i) === w : i === w)) achFor(sl.dev, G.vs.team ? 'team' : 'vs'); }); }
   else { G.state = 'vsround'; G.timer = 3; sfx(w >= 0 ? 'clear' : 'fail'); }
 }
 // ---------- Battle Royale: a giant map, computer tanks, a shrinking zone, last tank standing ----------
@@ -1592,6 +1655,7 @@ function brCheck() {
     B.winner = humans.size ? [...humans][0] : -1;
     if (B.winner >= 0) B.place[B.winner] = 1;
     G.state = 'brover'; G.timer = 1.5; sfx(B.winner >= 0 ? 'legend' : 'fail');
+    if (B.winner >= 0 && G.slots[B.winner]) achFor(G.slots[B.winner].dev, 'br');
   }
 }
 // Follow camera: your own tank(s); the TV shows everyone; spectators follow who's left
@@ -1694,6 +1758,7 @@ function chooseSkill(i) {
   const id = G.skillChoices[i]; if (!id) return;
   G.skills[id] = sk(id) + 1;
   if (id === 'life') G.lives += 1;
+  if (SKILL[id] && SKILL[id].rar === 'mythic') achAllPlayers('mythic');
   sfx('revive');
   G.nextWave = G.reels.map(r => ({ t: r.t, n: r.n }));
   loadLevel();
@@ -1975,7 +2040,7 @@ function killTank(t, killer) {
   t.alive = false;
   const col = t.team === 'p' ? slotColor(t.slot) : t.spec.color;
   emit({ t: 'boom', x: r1(t.x), y: r1(t.y), c: col, k: t.boss ? 2.6 : 1 });
-  if (t.boss) { G.bossKill = true; shake(20); G.slots.forEach(s => s && rumble(s.dev, 1, 1, 700)); }
+  if (t.boss) { G.bossKill = true; shake(20); G.slots.forEach(s => s && rumble(s.dev, 1, 1, 700)); achAllPlayers('boss'); if (t.spec && t.spec.elite) achAllPlayers('eboss'); }
   emit({ t: 'sc', x: r1(t.x), y: r1(t.y), r: Math.round(rnd(22, 28)) });
   if (t.team === 'p' && t.ally) { sfx('pop'); return; }
   if (t.team === 'p' && !t.half && chassisOf(t).split) {
@@ -3879,6 +3944,16 @@ function cheatSummary() {
   const on = [CHEAT.all && 'all tanks', CHEAT.god && 'god mode', CHEAT.level > 1 && 'start at level ' + CHEAT.level, CHEAT.lives && CHEAT.lives + ' lives'].filter(Boolean);
   $('#cheat-active').textContent = on.length ? 'Active: ' + on.join(', ') : 'No cheats active';
 }
+function achHTML() {
+  return ACH.map(([id, n, d]) => `<li class="${ACHS[id] ? 'got' : ''}"><span class="ic">${ACHS[id] ? '🏆' : '🔒'}</span><b>${n}</b><span>${d}</span></li>`).join('')
+    + `<li class="${achAll() ? 'got' : ''}" style="border-style:dashed"><span class="ic">${achAll() ? '⭐' : '❔'}</span><b>${achAll() ? 'Omega unlocked!' : 'Secret tank'}</b><span>${achAll() ? CHASSIS.omg.desc : 'Earn every achievement to unlock a secret, very strong tank.'}</span></li>`;
+}
+function openAch() {
+  $('#ach-sum').textContent = `${achCount()} of ${ACH.length} earned on this device.${cheatsOn() ? ' Achievements can\'t be earned while cheats are on.' : ''}`;
+  $('#ach-list').innerHTML = achHTML(); $('#ach').hidden = false;
+}
+$('#ach-close').addEventListener('click', () => { $('#ach').hidden = true; });
+$('#ach').addEventListener('click', e => { if (e.target.id === 'ach') $('#ach').hidden = true; });
 function openCheat() { cheatEl.hidden = false; cheatIn.value = ''; $('#cheat-status').textContent = ''; cheatSummary(); playSfx('legend'); setTimeout(() => cheatIn.focus(), 0); }
 function closeCheat() { cheatEl.hidden = true; if (document.activeElement) document.activeElement.blur(); }
 function applyCheat() {
@@ -3999,9 +4074,10 @@ let wipeArm = -1e9, wipedAt = -1e9, titleTaps = [];
 ov.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   b.blur(); unlockAudio();
-  if (NET.display && !['title', 'mode', 'ff', 'start'].includes(b.dataset.act)) return; // TV display: players use their phones; the TV picks the mode and friendly fire (and has the cheat taps)
+  if (NET.display && !['title', 'mode', 'ff', 'start', 'ach'].includes(b.dataset.act)) return; // TV display: players use their phones; the TV picks the mode and friendly fire (and has the cheat taps)
   if (b.dataset.act === 'team') { const i = +b.dataset.slot, sl = G.slots[i]; if (sl && isMine(sl.dev)) { if (NET.mode === 'client') send({ t: 'team', slot: i }); else switchTeam(i); } return; }
   if (b.dataset.act === 'ff') { if (NET.mode !== 'client' && (G.state === 'title' || G.state === 'paused')) toggleFF(); return; } // only the host sets friendly fire
+  if (b.dataset.act === 'ach') { openAch(); return; }
   if (b.dataset.act === 'start') { if (NET.mode !== 'client' && G.state === 'title') startGame(); return; }
   if (b.dataset.act === 'mode') { if (NET.mode !== 'client') setMode(b.dataset.m); return; } // only the host picks the mode
   if (b.dataset.act === 'padlast') { const c = store.get('rr-last-room', ''); if (c) startPadMode(c); return; }
@@ -4017,7 +4093,7 @@ ov.addEventListener('click', e => {
     if (performance.now() - wipeArm > 4000) { wipeArm = performance.now(); playSfx('tick'); return; }
     // second click: delete unlock progress saved on this computer
     wipeArm = 0; wipedAt = performance.now();
-    KILLS = {}; BEST = { level: 0, kills: 0 }; store.set('rr-kills-v1', KILLS); store.set('rr-best-v1', BEST);
+    KILLS = {}; BEST = { level: 0, kills: 0 }; store.set('rr-kills-v1', KILLS); store.set('rr-best-v1', BEST); ACHS = {}; store.set('rr-ach-v1', ACHS);
     for (const k in PREFS) PREFS[k].chassis = 'std';
     store.set('rr-prefs-v1', PREFS);
     G.slots.forEach((sl, i) => { if (sl && isMine(sl.dev) && sl.chassis !== 'std') setPref(i, { chassis: 'std' }); });
@@ -4649,6 +4725,7 @@ function overlayHTML() {
         <div class="note">Elite tanks: ${ELITE_TANKS.map(k => eliteOk(k) || allTanksOpen() ? `<b>${CHASSIS[k].name} ✓</b>` : `${CHASSIS[k].name} (${eliteNeed(k)})`).join(' · ')}</div>
         ${CHEAT.all || CHEAT.god || CHEAT.level > 1 || CHEAT.lives ? '<div class="warn">Cheats are on for this session.</div>' : ''}
         <div class="note">Tank unlocks (destroy ${KILL_NEED} of a type to play as it): ${KILL_TANKS.map(k => (KILLS[k] || 0) >= KILL_NEED || allTanksOpen() ? `<b>${CHASSIS[k].name} ✓</b>` : `${CHASSIS[k].name} ${KILLS[k] || 0}/${KILL_NEED}`).join(' · ')}</div>
+        <div class="row"><button type="button" class="mchip" data-act="ach">🏆 Achievements ${achCount()}/${ACH.length}</button><span class="note">${achAll() ? 'Every achievement earned: Omega is unlocked!' : 'Earn them all to unlock a secret tank.'}</span></div>
         <div class="row"><button type="button" class="mini danger" data-act="wipe">${performance.now() - wipeArm < 4000 ? 'Click again to delete all unlocks' : 'Delete progress'}</button>${performance.now() - wipedAt < 3000 ? '<span class="note">Progress deleted.</span>' : ''}</div>
         ${padLine}${netLine}${tvLine}</div>`;
     }
@@ -4895,7 +4972,7 @@ function updateCust() {
   if (document.body.classList.contains('cust') !== on) document.body.classList.toggle('cust', on);
   if (!on) { lastCust = ''; return; }
   const i = myPadSlot(), sl = i >= 0 ? G.slots[i] : null, n = joinedCount(), unl = unlockedChassis();
-  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k, myDevKey(), G.mode, i >= 0 ? teamOf(i) : '', G.ff].join('|');
+  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k, myDevKey(), G.mode, i >= 0 ? teamOf(i) : '', G.ff, achCount()].join('|');
   if (key !== lastCust) { lastCust = key; const y = padCustEl.scrollTop; if (sl) updateGarage(i, sl, n, unl); else { padCustEl.innerHTML = custHTML(i, sl, n, unl); PREVIEW.k = null; } padCustEl.scrollTop = y; }
 }
 // The garage keeps its preview window (a live demo) between changes; only the text and pickers are redrawn
@@ -4942,7 +5019,8 @@ function updateGarage(i, sl, n, unl) {
     <h3>Color · ${COLORS[sl.color][0]}</h3><div class="sw-row">${sw}</div>
     <h3>Shell trail</h3><div class="chip-row">${tr}</div>
     <h3>Tank · ${unl.length} of ${CHASSIS_ORDER.length} unlocked</h3><div class="tank-grid">${tanks}</div>
-    <p class="pc-desc" style="margin-top:8px">${allTanksOpen() ? 'UNLOCKALL is on: every tank is open. ' : ''}Tap any tank to see it in action, even a locked one. Unlocks are saved on this phone.</p>`;
+    <p class="pc-desc" style="margin-top:8px">${allTanksOpen() ? 'UNLOCKALL is on: every tank is open. ' : ''}Tap any tank to see it in action, even a locked one. Unlocks are saved on this phone.</p>
+    <h3>Achievements · ${achCount()}/${ACH.length}</h3><ul class="achlist">${achHTML()}</ul>`;
   demoShow(show, sl.color, sl.trail);
 }
 // Tell the preview window what to show (it may still be loading; it asks again when ready)
@@ -5127,6 +5205,7 @@ addEventListener('pointerdown', () => {
 function frame(now) {
   const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
   G.skSig = JSON.stringify(G.skills);
+  if (!DEMO.on) checkAch(dt);
   if (DEMO.on) { demoFrame(dt); endInputFrame(); requestAnimationFrame(frame); return; }
   pollPads(); buildInputs(); applyPending(); touchFire(); updateTouchUi(); if (NET.display) stripLocalInputs();
   if (G.state === 'intro' && G.level > BEST.level && G.slots.some(sl => sl && isMine(sl.dev))) { const before = unlockedChassis(); BEST.level = G.level; saveBest(before); }
