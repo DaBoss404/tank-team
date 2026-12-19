@@ -668,6 +668,17 @@ const emptySlots = () => Array(MAX_SLOTS).fill(null);
 const isBot = dev => typeof dev === 'string' && dev.startsWith('bot:');
 const capFor = m => m === 'br' ? MAX_SLOTS : (typeof NET !== 'undefined' && NET.mode !== 'off') ? 8 : 4;
 const slotCap = () => capFor(G.mode);
+// Battle Royale size (2-30): the host picks it; bots fill whatever spots players don't take
+let BR_SIZE = Math.min(30, Math.max(2, +store.get('rr-brsize', 10) || 10));
+function setBrSize(d) { BR_SIZE = Math.min(30, Math.max(2, BR_SIZE + d)); store.set('rr-brsize', BR_SIZE); sfx('tick'); lastOv = null; if (typeof lastCust !== 'undefined') lastCust = ''; }
+const brBots = () => Math.max(0, BR_SIZE - humanCount());
+const slotName = i => G.slots[i] && isBot(G.slots[i].dev) ? 'Bot ' + (i + 1) : 'P' + (i + 1);
+function brSizeHTML(tv) {
+  if (G.mode !== 'br') return '';
+  const bots = brBots(), note = `<span class="note">${bots ? `${bots} bot${bots === 1 ? '' : 's'} fill${bots === 1 ? 's' : ''} the empty spot${bots === 1 ? '' : 's'}` : 'no bots needed'}</span>`;
+  if (NET.mode === 'client') return `<div class="row"><span>Battle Royale: <b>${BR_SIZE} players</b> <span class="note">(the host sets it)</span></span>${note}</div>`;
+  return `<div class="row brn"><span>Players: <button type="button" class="mchip" data-act="brn" data-d="-1" aria-label="Fewer players">−</button> <b style="display:inline-block;min-width:2ch;text-align:center">${BR_SIZE}</b> <button type="button" class="mchip" data-act="brn" data-d="1" aria-label="More players">+</button></span>${note}</div>`;
+}
 const G = { mode: 'coop', vs: null, state: 'title', slots: emptySlots(), ff: false, level: 1, lives: 3, timer: 0,
   grid: [], spawns: null, tanks: [], bullets: [], mines: [], parts: [], marks: [], wrecks: [], scorch: [],
   shake: 0, time: 0, msg: '', idSeq: 0,
@@ -1649,7 +1660,16 @@ function vsCheck() {
 // ---------- Battle Royale: a giant map, computer tanks, a shrinking zone, last tank standing ----------
 const CAM = { on: false, z: 1, cx: VW / 2, cy: VH / 2 };
 const BR_COLS = 60, BR_ROWS = 40;
+const BOT_TANKS = ['std', 'c', 'm', 's', 'h', 'f', 'v', 'n', 'l', 'i', 'g', 'dbl', 'sal', 'frz', 'z', 'w', 'e'];
+function clearBots() { G.slots.forEach((s, i) => { if (s && isBot(s.dev)) G.slots[i] = null; }); }
+function addBots() {
+  clearBots();
+  const pool = BOT_TANKS.filter(k => CHASSIS[k] && !CHASSIS[k].ram && !pvpBanned(k));
+  let n = brBots();
+  for (let i = 0; i < MAX_SLOTS && n > 0; i++) if (!G.slots[i]) { G.slots[i] = { dev: 'bot:' + i, kills: 0, deaths: 0, conn: true, color: (i * 5) % COLORS.length, trail: 0, chassis: pool[Math.floor(Math.random() * pool.length)] }; n--; }
+}
 function startBR() {
+  addBots();
   setWorld(BR_COLS, BR_ROWS); emit({ t: 'reset' });
   G.slots.forEach(sl => { if (sl) { sl.kills = 0; sl.deaths = 0; } });
   G.level = 8; G.skills = {}; G.lives = 0; G.msg = ''; G.vs = null;
@@ -1714,11 +1734,12 @@ function brZone(dt) {
 // Placements and the end of the match
 function brCheck() {
   const B = G.br;
-  const humans = new Set(G.tanks.filter(t => t.alive && t.team === 'p' && !t.ally).map(t => t.slot)), bots = G.tanks.filter(t => t.alive && t.team === 'e').length;
-  B.left = humans.size + bots;
-  G.slots.forEach((sl, k) => { if (sl && !humans.has(k) && !B.place[k]) B.place[k] = B.left + 1; });
-  if (!humans.size || (!bots && humans.size <= 1)) {
-    B.winner = humans.size ? [...humans][0] : -1;
+  const alive = new Set(G.tanks.filter(t => t.alive && t.team === 'p' && !t.ally).map(t => t.slot));
+  const real = [...alive].filter(k => G.slots[k] && !isBot(G.slots[k].dev));
+  B.left = alive.size;
+  G.slots.forEach((sl, k) => { if (sl && !alive.has(k) && !B.place[k]) B.place[k] = B.left + 1; });
+  if (alive.size <= 1 || !real.length) {
+    B.winner = alive.size === 1 ? [...alive][0] : -1; B.botsLeft = real.length ? 0 : alive.size;
     if (B.winner >= 0) B.place[B.winner] = 1;
     G.state = 'brover'; G.timer = 1.5; sfx(B.winner >= 0 ? 'legend' : 'fail');
     if (B.winner >= 0 && G.slots[B.winner]) achFor(G.slots[B.winner].dev, 'br');
@@ -1728,7 +1749,7 @@ function brCheck() {
 function updateCamera(dt) {
   if (!(W > VW + 1 || H > VH + 1) || !['intro', 'play', 'paused', 'brover', 'clear', 'fail', 'vsround', 'vsover'].includes(G.state) || DEMO.on) { CAM.on = false; return; }
   CAM.on = true;
-  const humans = G.tanks.filter(t => t.alive && t.team === 'p' && !t.ally);
+  const humans = G.tanks.filter(t => t.alive && t.team === 'p' && !t.ally && !(G.slots[t.slot] && isBot(G.slots[t.slot].dev)));
   const mine = NET.display ? humans : humans.filter(t => G.slots[t.slot] && isMine(G.slots[t.slot].dev));
   const tg = mine.length ? mine : humans.length ? humans : G.tanks.filter(t => t.alive);
   if (!tg.length) return;
@@ -1847,7 +1868,7 @@ function switchTeam(i) {
 const teamCount = tm => G.slots.filter((sl, i) => sl && teamOf(i) === tm).length;
 function startGame() {
   if (!joinedCount()) return;
-  if (G.mode === 'br') { if (joinedCount() < 2) { G.msg = 'Battle Royale needs at least 2 players.'; sfx('tick'); return; } startBR(); return; }
+  if (G.mode === 'br') { startBR(); return; } // bots fill the room up to the chosen size
   setWorld(24, 16);
   if (inVs()) {
     if (joinedCount() < 2) { G.msg = (inTeam() ? 'Team mode' : 'Versus') + ' needs at least 2 players.'; sfx('tick'); return; }
@@ -1867,6 +1888,7 @@ function startGame() {
   loadLevel(); sfx('join');
 }
 function toTitle() {
+  clearBots();
   G.portals = []; G.br = null; CAM.on = false; setWorld(24, 16);
   if (G.vsFF !== undefined) { G.ff = G.vsFF; G.vsFF = undefined; } // friendly fire goes back to the Co-op setting
   G.state = 'title'; G.tanks = []; G.bullets = []; G.mines = []; G.wrecks = []; G.parts = []; G.grid = []; staticDirty = true;
@@ -2284,6 +2306,33 @@ function updateHalf(t, dt, active) {
   const ch = chassisOf(t);
   if (!autoFire(t, dt, .8 * (ch.halfK || 1) / F.fireRate(sk('reload')), PBS * F.shellSpeed(sk('speed')), F.bounces(sk('bounce'))) && mag > .1) t.turret += angDiff(Math.atan2(my, mx), t.turret) * Math.min(1, dt * 8);
 }
+// Battle Royale bot: picks the nearest rival, keeps a fighting distance and shoots when it has a clear line;
+// heads back into the zone when the storm gets close; turns somewhere new when it's stuck on a wall
+function botInput(t, dt) {
+  const ai = t.bot || (t.bot = { dir: Math.random() * TAU, wanderT: 0, chk: 0, lx: t.x, ly: t.y, err: 0, errT: 0, fireT: rnd(.4, 1.2), side: Math.random() < .5 ? 1 : -1 });
+  const inp = { kb: false, mx: 0, my: 0, mouseAim: false, aim: null, aimAbs: true, fire: false, fireHeld: false, mine: false, mineHeld: false, rx: 0, ry: 0, lmx: 0, lmy: 0, amx: 0, amy: 0, px: null, py: null };
+  if (G.state !== 'play') return inp;
+  const B = G.br;
+  let foe = null, fd = 1e9;
+  for (const o of aliveTanks) if (o !== t && o.alive && o.team === 'p' && !o.ally && !o.half && !o.under && isFoe(t, o)) { const d = dist(o, t); if (d < fd) { fd = d; foe = o; } }
+  ai.chk += dt;
+  if (ai.chk > .6) { if (ai.moving && Math.hypot(t.x - ai.lx, t.y - ai.ly) < 10) { ai.dir = Math.random() * TAU; ai.wanderT = .9; } ai.chk = 0; ai.lx = t.x; ai.ly = t.y; }
+  const seen = foe && fd < 480 && clearPath(t, foe);
+  let want = null;
+  if (ai.wanderT > 0) { ai.wanderT -= dt; want = ai.dir; }
+  else if (B && Math.hypot(t.x - B.cx, t.y - B.cy) > B.r * .82) want = Math.atan2(B.cy - t.y, B.cx - t.x);
+  else if (foe) { const a = Math.atan2(foe.y - t.y, foe.x - t.x); want = !seen || fd > 280 ? a : fd < 150 ? a + Math.PI : a + Math.PI / 2 * ai.side; }
+  else { ai.dir += rnd(-1, 1) * dt; want = ai.dir; }
+  ai.moving = want !== null;
+  if (want !== null) { inp.mx = Math.cos(want); inp.my = Math.sin(want); }
+  if (seen) {
+    ai.errT -= dt; if (ai.errT <= 0) { ai.errT = .6; ai.err = rnd(-.1, .1); ai.side = Math.random() < .2 ? -ai.side : ai.side; }
+    inp.aim = Math.atan2(foe.y - t.y, foe.x - t.x) + ai.err;
+    ai.fireT -= dt;
+    if (ai.fireT <= 0) { inp.fire = true; inp.fireHeld = true; ai.fireT = rnd(.55, 1.3); }
+  } else if (want !== null) inp.aim = want;
+  return inp;
+}
 function makeFriend(owner, x, y, kind) {
   const f = makeTank(x, y, 'p'); f.slot = owner.slot; f.dev = owner.dev; f.r = 10; f.owner = owner;
   if (kind === 'ally') { f.ally = true; f.cool = 1; f.ai = { dir: Math.random() * TAU, moveT: 0 }; } else f.half = kind;
@@ -2291,7 +2340,7 @@ function makeFriend(owner, x, y, kind) {
 }
 function updatePlayer(t, dt, active) {
   if (!active) return;
-  let inp = INP[t.dev]; if (!inp) return;
+  let inp = isBot(t.dev) ? botInput(t, dt) : INP[t.dev]; if (!inp) return;
   if (t.empT > 0) { t.empT -= dt; inp = Object.assign({}, inp, { fire: false, fireHeld: false }); } // EMP: gun jammed
   if (t.pullT > 0) {
     // Grappler hook: yanked toward the Grappler
@@ -3438,7 +3487,7 @@ function eachDevice(cb) { for (const dev in INP) cb(dev, INP[dev]); }
 function checkDisconnects() {
   let lost = -1;
   G.slots.forEach((s, i) => {
-    if (!s || s.dev === 'kb') return;
+    if (!s || s.dev === 'kb' || isBot(s.dev)) return;
     const c = padConnected(s.dev);
     if (s.conn && !c && lost < 0) lost = i;
     s.conn = c;
@@ -3770,7 +3819,7 @@ function snapGrid() {
 }
 function sendSnapshot() {
   if (!Object.keys(NET.conns).length) { NET.events = []; return; }
-  broadcast({ t: 'snap', gc: COLS, gr: ROWS, br: G.br ? { cx: r1(G.br.cx), cy: r1(G.br.cy), r: r1(G.br.r), t: r1(G.br.t), place: G.br.place, winner: G.br.winner, total: G.br.total, left: G.br.left, hack: G.br.hack || {} } : null, md: G.mode, vs: G.vs, tms: Array.from({ length: MAX_SLOTS }, (_, k) => teamOf(k)), ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, sk: USE_SKILLS ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
+  broadcast({ t: 'snap', gc: COLS, gr: ROWS, br: G.br ? { cx: r1(G.br.cx), cy: r1(G.br.cy), r: r1(G.br.r), t: r1(G.br.t), place: G.br.place, winner: G.br.winner, total: G.br.total, left: G.br.left, hack: G.br.hack || {} } : null, md: G.mode, vs: G.vs, tms: Array.from({ length: MAX_SLOTS }, (_, k) => teamOf(k)), ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, sk: USE_SKILLS ? 1 : 0, brs: BR_SIZE, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
     sk: G.skills, rl: G.reels, as: G.strikes.map(s => [r1(s.x), r1(s.y), r2(s.t), s.team === 'e' ? 1 : 0, s.mortar ? 1 : 0, s.hole ? 1 : 0, s.zone ? 1 : 0, r1(s.r || 0), s.mini ? 1 : 0, s.glue ? 1 : 0, s.smoke ? 1 : 0]),
     pt: (G.portals || []).map(q => [r1(q.ax), r1(q.ay), r1(q.bx), r1(q.by)]), rt: r2(G.reelT), sc: G.skillChoices, cur: G.cursor, nw: G.nextWave, bk: G.bossKill ? 1 : 0,
     grid: snapGrid(),
@@ -3846,7 +3895,7 @@ function applySnap(s) {
     // host turned UNLOCKALL off: players on tanks this device hasn't really unlocked go back to the Standard tank
     if (!NET.hostAll) (Array.isArray(s.sl) ? s.sl : []).forEach((a, i) => { if (a && isMine(a[0]) && !unlockedChassis().includes(a[5])) send({ t: 'pref', slot: i, patch: { chassis: 'std' } }); });
   }
-  G.state = s.st; G.level = s.lvl | 0 || 1; G.lives = s.lv | 0; G.ff = !!s.ff; if (s.sk !== undefined) USE_SKILLS = !!s.sk; G.timer = +s.tm || 0; G.msg = s.msg || ''; G.layoutName = s.ln || '';
+  G.state = s.st; G.level = s.lvl | 0 || 1; G.lives = s.lv | 0; G.ff = !!s.ff; if (s.sk !== undefined) USE_SKILLS = !!s.sk; if (s.brs) BR_SIZE = s.brs; G.timer = +s.tm || 0; G.msg = s.msg || ''; G.layoutName = s.ln || '';
   G.skills = s.sk && typeof s.sk === 'object' ? s.sk : {}; G.reels = Array.isArray(s.rl) ? s.rl : []; G.skillChoices = Array.isArray(s.sc) ? s.sc : [];
   G.strikes = Array.isArray(s.as) ? s.as.map(a => ({ x: a[0], y: a[1], t: a[2], team: a[3] ? 'e' : 'p', mortar: !!a[4], hole: !!a[5], zone: !!a[6], r: a[7] || (a[5] ? 120 : 0), mini: !!a[8], glue: !!a[9], smoke: !!a[10] })) : [];
   G.portals = Array.isArray(s.pt) ? s.pt.map(a => ({ ax: a[0], ay: a[1], bx: a[2], by: a[3], owner: { alive: true } })) : [];
@@ -4174,8 +4223,9 @@ let wipeArm = -1e9, wipedAt = -1e9, titleTaps = [];
 ov.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   b.blur(); unlockAudio();
-  if (NET.display && !['title', 'mode', 'ff', 'skills', 'start', 'ach'].includes(b.dataset.act)) return; // TV display: players use their phones; the TV picks the mode and friendly fire (and has the cheat taps)
+  if (NET.display && !['title', 'mode', 'ff', 'skills', 'brn', 'start', 'ach'].includes(b.dataset.act)) return; // TV display: players use their phones; the TV picks the mode and friendly fire (and has the cheat taps)
   if (b.dataset.act === 'team') { const i = +b.dataset.slot, sl = G.slots[i]; if (sl && isMine(sl.dev)) { if (NET.mode === 'client') send({ t: 'team', slot: i }); else switchTeam(i); } return; }
+  if (b.dataset.act === 'brn') { if (NET.mode !== 'client' && G.state === 'title') setBrSize(+b.dataset.d); return; } // only the host sets the Battle Royale size
   if (b.dataset.act === 'skills') { if (NET.mode !== 'client' && G.state === 'title') toggleSkills(); return; } // only the host turns skills on or off
   if (b.dataset.act === 'ff') { if (NET.mode !== 'client' && (G.state === 'title' || G.state === 'paused')) toggleFF(); return; } // only the host sets friendly fire
   if (b.dataset.act === 'ach') { openAch(); return; }
@@ -4706,7 +4756,7 @@ function render() {
     c.globalAlpha = 1;
   }
   if (G.mode === 'br' && G.br) drawZone(c);
-  for (const t of G.tanks) if (t.alive && t.team === 'p' && !t.ally) label(t.x, t.y - (t.half ? 22 : 30), `P${t.slot + 1}`, slotColor(t.slot), t.half ? .8 : 1);
+  for (const t of G.tanks) if (t.alive && t.team === 'p' && !t.ally) label(t.x, t.y - (t.half ? 22 : 30), G.slots[t.slot] && isBot(G.slots[t.slot].dev) ? 'BOT' : `P${t.slot + 1}`, slotColor(t.slot), t.half ? .8 : 1);
   const boss = G.tanks.find(t => t.alive && t.boss);
   if (boss && boss.maxhp) {
     const bw = 380, bx = W / 2 - bw / 2, by = 18, k = clamp(boss.hp / boss.maxhp, 0, 1);
@@ -4873,7 +4923,7 @@ const MODES = [['coop', 'Co-op'], ['vs', 'Versus'], ['team', 'Teams'], ['br', 'B
 const modeChips = () => NET.mode === 'client'
   ? `<span>Mode: <b>${MODES.find(m => m[0] === G.mode)[1]}</b> <span class="note">(the host picks it)</span></span>`
   : `<span>${MODES.map(([m, n]) => `<button type="button" class="mchip${G.mode === m ? ' sel' : ''}" data-act="mode" data-m="${m}">${n}</button>`).join(' ')}</span>`;
-const modeBlurb = () => G.mode === 'br' ? 'players only on a giant map with a shrinking zone, last tank standing wins' : inTeam() ? 'Team Red vs Team Blue, no friendly fire, first team to 3 round wins' : inVs() ? 'players fight each other, first to 3 round wins' : 'everyone fights the enemy tanks together';
+const modeBlurb = () => G.mode === 'br' ? 'a giant map with a shrinking zone, last tank standing wins (bots fill the empty spots)' : inTeam() ? 'Team Red vs Team Blue, no friendly fire, first team to 3 round wins' : inVs() ? 'players fight each other, first to 3 round wins' : 'everyone fights the enemy tanks together';
 // Versus scoreboard: round wins per player
 function vsBoard() {
   if (!G.vs) return '';
@@ -4886,9 +4936,9 @@ function overlayHTML() {
   if (G.mode === 'br' && G.br) {
     if (G.state === 'intro') return `<div class="panel banner"><div class="eyebrow">Battle Royale</div><h2>${G.br.total} players</h2><div class="note">Last tank standing wins. Stay inside the zone: it starts shrinking in 30 seconds.</div></div>`;
     if (G.state === 'brover') {
-      const w = G.br.winner, sl = w >= 0 ? G.slots[w] : null, solo = joinedCount() === 1;
-      const rows = G.slots.map((x, i) => x ? `<span style="color:${COLORS[x.color][1]}">P${i + 1}</span><span>#${G.br.place[i] || '?'}</span><span>${x.kills}</span>` : '').join('');
-      const head = sl ? `P${w + 1} wins!` : 'Nobody survived!';
+      const w = G.br.winner, sl = w >= 0 ? G.slots[w] : null, solo = humanCount() === 1;
+      const rows = G.slots.map((x, i) => x && (!isBot(x.dev) || i === w) ? `<span style="color:${COLORS[x.color][1]}">${slotName(i)}</span><span>#${G.br.place[i] || (i === w ? 1 : '?')}</span><span>${x.kills}</span>` : '').join('');
+      const head = sl ? `${slotName(w)} wins!` : G.br.botsLeft ? `The bots win! (${G.br.botsLeft} left)` : 'Nobody survived!';
       return `<div class="panel banner"><div class="eyebrow">Battle Royale · ${G.br.total} players</div><h2${sl ? ` style="color:${COLORS[sl.color][1]}"` : ''}>${head}</h2>
         <div class="stats"><span class="h">Tank</span><span class="h">Place</span><span class="h">Kills</span>${rows}</div>
         ${G.timer <= 0 ? `<div class="go">Press ${BA} or <span class="k">ENTER</span> for the title screen</div>` : ''}</div>`;
@@ -4932,9 +4982,9 @@ function overlayHTML() {
         ${padLast}
         ${NET.mode === 'host' ? `<div class="qr">${qrImg(NET.code)}<span class="note">Phones can be controllers: scan this code with a phone camera, then press A on the phone to join.</span></div>` : `<p class="sub">Endless co-op tank combat for up to four players. Shells bounce off walls, mines clear crates, and a destroyed tank sits out until the next level. After every level the slot machines pick the next wave, and solo players pick a skill every 3 levels. A boss arrives every 10 levels.</p>`}
         <div class="slots">${shownSlots().map(slotCard).join('')}</div>
-        <div class="row">${modeChips()}<span class="note">${NET.mode === 'client' ? '' : '<span class="k">X</span> or ⓧ switches mode · '}${modeBlurb()}${inTeam() ? ` · ${BY} <span class="k">F</span> switches your team` : ''}</span></div>
+        <div class="row">${modeChips()}<span class="note">${NET.mode === 'client' ? '' : '<span class="k">X</span> or ⓧ switches mode · '}${modeBlurb()}${inTeam() ? ` · ${BY} <span class="k">F</span> switches your team` : ''}</span></div>${brSizeHTML()}
         <div class="row"><span>${ffTxt} ${skillsBtn()}${inPvp() ? ` <span class="note">(${inTeam() ? 'on: you and your teammates can hit each other' : 'on: your own shells can hit you'})</span>` : ''}</span><span class="note">D-pad ◀ ▶ color, ▲ ▼ trail, <span class="k">LB</span> <span class="k">RB</span> or <span class="k">Z</span> <span class="k">C</span> tank.</span></div>
-        <div class="go">${NET.mode === 'client' ? (joinedCount() ? 'Waiting for the host to start the game' : `Press ${BA} to join`) : G.mode === 'br' && joinedCount() < 2 ? `Battle Royale needs 2+ players · press ${BA} to join` : inVs() && joinedCount() < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press ${BA} to join` : inTeam() && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams with Y / F' : joinedCount() ? `Press ${ST} or <span class="k">ENTER</span> to ${inVs() ? 'fight' : 'deploy'}` : `Press ${BA} to join`}</div>
+        <div class="go">${NET.mode === 'client' ? (joinedCount() ? 'Waiting for the host to start the game' : `Press ${BA} to join`) : inVs() && joinedCount() < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press ${BA} to join` : inTeam() && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams with Y / F' : joinedCount() ? `Press ${ST} or <span class="k">ENTER</span> to ${inVs() ? 'fight' : 'deploy'}` : `Press ${BA} to join`}</div>
         ${G.msg ? `<div class="warn">${esc(G.msg)}</div>` : ''}
         ${allTanksOpen() ? `<div class="note"><b>UNLOCKALL is on: every tank is unlocked${NET.mode === 'client' && !CHEAT.all ? ' (the host turned it on)' : ''}.</b></div>` : ''}
         <div class="note">Elite tanks: ${ELITE_TANKS.map(k => eliteOk(k) || allTanksOpen() ? `<b>${CHASSIS[k].name} ✓</b>` : `${CHASSIS[k].name} (${eliteNeed(k)})`).join(' · ')}</div>
@@ -5188,7 +5238,7 @@ function updateCust() {
   if (document.body.classList.contains('cust') !== on) document.body.classList.toggle('cust', on);
   if (!on) { lastCust = ''; return; }
   const i = myPadSlot(), sl = i >= 0 ? G.slots[i] : null, n = joinedCount(), unl = unlockedChassis();
-  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k, myDevKey(), G.mode, i >= 0 ? teamOf(i) : '', G.ff, USE_SKILLS, achCount()].join('|');
+  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k, myDevKey(), G.mode, i >= 0 ? teamOf(i) : '', G.ff, USE_SKILLS, BR_SIZE, achCount()].join('|');
   if (key !== lastCust) { lastCust = key; const y = padCustEl.scrollTop; if (sl) updateGarage(i, sl, n, unl); else { padCustEl.innerHTML = custHTML(i, sl, n, unl); PREVIEW.k = null; } padCustEl.scrollTop = y; }
 }
 // The garage keeps its preview window (a live demo) between changes; only the text and pickers are redrawn
@@ -5230,6 +5280,7 @@ function updateGarage(i, sl, n, unl) {
   }).join('');
   $('#pc-right').innerHTML = `<h3>Mode · ${MODES.find(m => m[0] === G.mode)[1]}</h3>
     <p class="pc-desc">${modeBlurb()[0].toUpperCase() + modeBlurb().slice(1)}. The host picks the mode.</p>
+    ${G.mode === 'br' ? `<h3>Battle Royale · ${BR_SIZE} players</h3><div class="chip-row"><span class="pc-desc">The host sets it. ${brBots() ? brBots() + ' bots fill the empty spots.' : 'No bots needed.'}</span></div>` : ''}
     ${inPvp() ? '' : `<h3>Skills · ${USE_SKILLS ? 'On' : 'Off'}</h3><div class="chip-row"><span class="pc-desc">The host sets it. ${USE_SKILLS ? 'Pick a skill after every 3rd level.' : 'No skill picks this run.'}</span></div>`}
     <h3>Friendly fire · ${G.ff ? 'On' : 'Off'}</h3><div class="chip-row"><span class="pc-desc">The host sets it. ${inPvp() ? (G.ff ? 'Your own shells can hit you' + (inTeam() ? ' and your teammates' : '') + '.' : 'Your shells only hit opponents.') : (G.ff ? 'Players can hit each other.' : 'Players can\'t hit each other.')}</span></div>
     ${inTeam() ? `<h3>Your team</h3><div class="chip-row">${TEAMS.map(([nm, col], tm) => `<button type="button" class="pchip${teamOf(i) === tm ? ' sel' : ''}" style="${teamOf(i) === tm ? `background:${col};border-color:${col};color:#fff` : `color:${col}`}" data-pc="team" data-v="${tm}">Team ${nm}</button>`).join('')}</div>` : ''}
@@ -5377,9 +5428,9 @@ function lobbyHTML() {
       <div><div class="eyebrow">Tank Team · TV display</div><div class="lbl">Room code${roomLock() ? ' · 🔒 the same every time' : ''}</div><div class="bigcode" data-act="title">${esc(NET.code)}</div>
       <div class="note">Scan the QR code with a phone camera, or open <b>${esc(location.host + location.pathname)}</b> on the phone, tap <b>Play online</b>, enter the code and tap <b>Use this phone as a controller</b>.</div></div></div>
     <div class="slots">${shownSlots().map(card).join('')}</div>
-    <div class="row">${modeChips()}<span class="note">${modeBlurb()}. Tap a mode on this screen to switch.</span></div>
+    <div class="row">${modeChips()}<span class="note">${modeBlurb()}. Tap a mode on this screen to switch.</span></div>${brSizeHTML(true)}
     <div class="row"><button type="button" class="mchip" data-act="ff">Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b></button>${skillsBtn()}<span class="note">${inPvp() ? 'On: your own shells' + (inTeam() ? ' and your teammates\' shells' : '') + ' can hit you.' : 'On: players can hit each other.'}</span></div>
-    <div class="go">${G.mode === 'br' && n < 2 ? 'Battle Royale needs 2+ players · press A on your phone to join' : inVs() && n < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press A on your phone to join` : inTeam() && n && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams in the phone garage' : n ? `${n}/4 ready` : 'Press A on your phone to join'}</div>
+    <div class="go">${inVs() && n < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press A on your phone to join` : inTeam() && n && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams in the phone garage' : n ? `${n}/4 ready` : 'Press A on your phone to join'}</div>
     ${n ? '<div class="row"><button type="button" class="pbtn" data-act="start" style="min-height:52px;font-size:1.2em;padding:0 2em">Start the game</button><span class="note">Only this screen can start the game.</span></div>' : ''}
     ${n >= slotCap() ? `<div class="full">All ${slotCap()} player slots are full.</div>` : ''}
     <div class="note">${phones} phone${phones === 1 ? '' : 's'} connected${waiting > 0 ? ` · ${waiting} not playing yet` : ''}. Keep this screen awake with the game open.${canFullscreen() ? ' Tap <b>Full screen</b> at the top for a cleaner TV picture.' : ''}</div>

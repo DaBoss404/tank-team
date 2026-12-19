@@ -30,14 +30,19 @@ const shell = (from, to) => `const g = RR_DEBUG.G, a = g.tanks.find(t => t.team 
   const code = await h.textContent('#net-room'); await h.click('#net-close');
   await h.keyboard.press('Space'); await wait(150);
   await h.click('[data-act="mode"][data-m="br"]'); await wait(150);
-  check('host picks Battle Royale', await H(() => RR_DEBUG.G.mode === 'br' && /players only/.test(document.querySelector('#overlay').textContent)));
-  await h.keyboard.press('Enter'); await wait(200);
-  check('Battle Royale needs 2+ players', await H(() => RR_DEBUG.G.state === 'title' && /needs at least 2 players/.test(document.querySelector('#overlay').textContent)));
+  check('host picks Battle Royale', await H(() => RR_DEBUG.G.mode === 'br' && /shrinking zone/.test(document.querySelector('#overlay').textContent)));
+  check('a Players counter shows right under the mode (10, bots fill the rest)', await H(() => /Players:\s*−\s*10\s*\+/.test(document.querySelector('#overlay .brn').textContent) && /9 bots fill/.test(document.querySelector('#overlay').textContent)));
+  await h.click('[data-act="brn"][data-d="1"]'); await wait(100);
+  check('+ adds a player', await H(() => /Players:\s*−\s*11/.test(document.querySelector('#overlay .brn').textContent)));
+  for (let k = 0; k < 12; k++) { await h.click('[data-act="brn"][data-d="-1"]'); await wait(40); }
+  check('− goes down to 2 and no lower', await H(() => /Players:\s*−\s*2\s*\+/.test(document.querySelector('#overlay .brn').textContent) && /1 bot fills/.test(document.querySelector('#overlay').textContent)));
   // an online player joins
   const pc = await ctx.newPage(); pc.on('pageerror', e => errs.push('client ' + e.message));
   await pc.goto(URL); await wait(300); await pc.click('#net-btn'); await pc.fill('#net-code', code); await pc.click('#net-join');
   await until(() => pc.evaluate(() => !document.querySelector('#leave-btn').hidden)); await pc.click('#net-close');
   await pc.keyboard.press('Space'); await wait(300);
+  check('with 2 players set and 2 joined, no bots are needed', await H(() => /no bots needed/.test(document.querySelector('#overlay').textContent)));
+  check('the online player sees the Battle Royale size but has no + / − buttons', await pc.evaluate(() => !document.querySelector('#overlay [data-act="brn"]') && /2 players/.test(document.querySelector('#overlay').textContent) && /host sets it/.test(document.querySelector('#overlay').textContent)));
   check('online player sees the mode but cannot change it', await pc.evaluate(() => !document.querySelector('#overlay [data-act="mode"]') && /Battle Royale/.test(document.querySelector('#overlay').textContent) && /host picks it/.test(document.querySelector('#overlay').textContent)));
   await pc.keyboard.press('KeyX'); await wait(300);
   await pc.keyboard.press('Enter'); await wait(300);
@@ -112,6 +117,42 @@ const shell = (from, to) => `const g = RR_DEBUG.G, a = g.tanks.find(t => t.team 
     check('phone shows the Battle Royale status', /Battle Royale · \d+ tanks left/.test(await phones[0].textContent('#pad-msg')));
     await tv.screenshot({ path: path.join(__dirname, 'out-br-tv.png') });
     await c2.close();
+  }
+  // ---------- by yourself: bots fill the room ----------
+  {
+    const sp = await b.newPage(); sp.on('pageerror', e => errs.push('solo ' + e.message));
+    await sp.goto(URL + '#debug'); await wait(300);
+    const S = fn => sp.evaluate(fn);
+    await sp.keyboard.press('Space'); await wait(150);
+    await sp.click('[data-act="mode"][data-m="br"]'); await wait(150);
+    for (let k = 0; k < 25; k++) { await sp.click('[data-act="brn"][data-d="1"]'); await wait(25); }
+    check('the counter goes up to 30 and no higher', await S(() => /Players:\s*−\s*30\s*\+/.test(document.querySelector('#overlay .brn').textContent) && /29 bots fill/.test(document.querySelector('#overlay').textContent)));
+    await sp.keyboard.press('Enter');
+    check('one player can start a Battle Royale', await until(() => S(() => RR_DEBUG.G.br && RR_DEBUG.G.state === 'intro')));
+    const st = await S(() => { const g = RR_DEBUG.G, ps = g.tanks.filter(t => t.team === 'p' && !t.ally); let gap = 1e9; for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) gap = Math.min(gap, Math.hypot(ps[i].x - ps[j].x, ps[i].y - ps[j].y));
+      return { tanks: ps.length, bots: g.slots.filter(s => s && s.dev.startsWith('bot:')).length, total: g.br.total, gap: Math.round(gap), chips: document.querySelectorAll('.hud-slots .chip').length }; });
+    check('29 bots fill the room to 30 tanks', st.tanks === 30 && st.bots === 29 && st.total === 30, JSON.stringify(st));
+    check('nobody starts on top of anybody', st.gap > 80, JSON.stringify(st));
+    check('bots do not get HUD chips', st.chips === 4, JSON.stringify(st));
+    await until(() => S(() => RR_DEBUG.G.state === 'play'), 6000);
+    await S(() => { const pl = RR_DEBUG.G.tanks.find(t => t.slot === 0); pl.shield = 999; });
+    const pos0 = await S(() => RR_DEBUG.G.tanks.filter(t => t.slot > 0).map(t => [t.x, t.y]));
+    await wait(2000);
+    const mv = await S(() => RR_DEBUG.G.tanks.filter(t => t.slot > 0).map(t => [t.x, t.y]));
+    check('bots drive around', mv.filter((p, i) => pos0[i] && Math.hypot(p[0] - pos0[i][0], p[1] - pos0[i][1]) > 20).length >= 20, mv.length + ' bots');
+    // two bots face to face: they fight each other
+    const duel = await S(async () => { const g = RR_DEBUG.G, bots = g.tanks.filter(t => t.slot > 0 && t.alive), a = bots[0], c = bots[1]; const cx = a.x, cy = a.y;
+      for (let y = Math.floor(cy / 40) - 3; y <= Math.floor(cy / 40) + 3; y++) for (let x = Math.floor(cx / 40) - 3; x <= Math.floor(cx / 40) + 8; x++) if (g.grid[y] && g.grid[y][x] !== undefined) g.grid[y][x] = 0;
+      c.x = a.x + 220; c.y = a.y; a.shield = c.shield = 0; a.armor = c.armor = 0; const k0 = g.slots[a.slot].kills + g.slots[c.slot].kills, shots0 = g.bullets.filter(b => b.slot === a.slot || b.slot === c.slot).length;
+      let shot = false; for (let n = 0; n < 60 && a.alive && c.alive; n++) { await new Promise(r => setTimeout(r, 100)); if (g.bullets.some(b => b.slot === a.slot || b.slot === c.slot)) shot = true; }
+      return { shot, someoneDied: !a.alive || !c.alive }; });
+    check('bots shoot at each other, not just at you', duel.shot && duel.someoneDied, JSON.stringify(duel));
+    // you go down: the bots win
+    await S(() => { const g = RR_DEBUG.G, pl = g.tanks.find(t => t.slot === 0); pl.shield = 0; pl.armor = 0; RR_DEBUG.hurt(pl, null, 99); });
+    check('when you are out, the match ends and the bots win', await until(() => S(() => RR_DEBUG.G.state === 'brover' && /The bots win!/.test(document.querySelector('#overlay').textContent)), 4000));
+    await wait(1700); await sp.keyboard.press('Enter');
+    check('back at the title the bots are gone', await until(() => S(() => RR_DEBUG.G.state === 'title' && !RR_DEBUG.G.slots.some(s => s && s.dev.startsWith('bot:')))));
+    await sp.close();
   }
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   await b.close(); srv.close();
