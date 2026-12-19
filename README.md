@@ -4,9 +4,13 @@ A top-down co-op tank game for 1–4 players in the browser. Shells bounce off w
 
 Runs are endless. After every level, three slot machines spin to decide the next wave (each lands on an enemy type, then on how many of it), and in a solo run you pick one of three skills after every 3rd level (co-op runs with 2 or more players have no skill picks). Every 10th level is a boss fight. Every 50th level is an elite boss: there is a giant boss for each of the 17 elite tanks (Prismarch, Maelstrom, Hivelord, Demolisher, Stormcoil, Impaler, Shrapnel King, Sunforge, Tempest, Ion Colossus, Bladestorm, Mothership, Inferno, Rail Tyrant, Skyfall, Mastermind and Grinder), each armed with a huge version of that tank's gun, and they take turns. If the squad is wiped out, you replay the same map. Enemy shells and mines never hurt other enemies.
 
-Destroy 20 of an enemy type to unlock it as a playable tank: Hornet, Missile, Sniper, Shotgun, Brute, Splitter, Hive, Scorcher, Mortar, Spiker, Bulwark, Ghost, Blinker, Heavy, Laser, Bouncer, Summoner, Siege, Kamikaze, Magnet, Generator, Burrower, Engineer, Salvo, Orbiter, Double, Freezer, Clone, Pulse, Reflector or Hunter (its mines crawl toward enemies; any shell sets a mine off early). The Hive splits into two small tanks when destroyed (left stick/WASD steers one, right stick/arrow keys the other, and both fire on their own), and the Summoner calls in minion tanks that fight for you. The Clone's decoys charge the nearest enemy, shoot at it and sometimes dodge shells. Some enemies can't be played: Rewind (jumps back 3 seconds to dodge your shots), Sticky Bomb (bombs stick to walls or to you, then explode), Bulldozer (a front blade blocks shells, shoves you and plows crates), EMP (jams your gun for 3 seconds), Smoke (clouds you can't see into, but enemies can still shoot you through), Portal (shoots through a pair of portals), Glue (puddles that halve your speed) and Grappler (hooks you and yanks you over). Each plays differently (the Salvo, for example, fires bursts of 5 bouncing missiles). Every tank has its own skills that only show up while you drive it, and a solo Spiker never gets shooting skills.
+Destroy 20 of an enemy type to unlock it as a playable tank: Hornet, Missile, Sniper, Shotgun, Brute, Splitter, Hive, Scorcher, Mortar, Spiker, Bulwark, Ghost, Blinker, Heavy, Laser, Bouncer, Summoner, Siege, Kamikaze, Magnet, Generator, Burrower, Engineer, Salvo, Orbiter, Double, Freezer, Clone, Pulse, Reflector, Hunter (its mines crawl toward enemies; any shell sets a mine off early) or Fisherman (two spikes on the front; instead of shooting it casts a fishing line that reels the target straight into its spikes, fast but with time for the target to shoot back). The Hive splits into two small tanks when destroyed (left stick/WASD steers one, right stick/arrow keys the other, and both fire on their own), and the Summoner calls in minion tanks that fight for you. The Clone's decoys charge the nearest enemy, shoot at it and sometimes dodge shells. Some enemies can't be played: Rewind (jumps back 3 seconds to dodge your shots), Sticky Bomb (bombs stick to walls or to you, then explode), Bulldozer (a front blade blocks shells, shoves you and plows crates), EMP (jams your gun for 3 seconds), Smoke (clouds you can't see into, but enemies can still shoot you through), Portal (shoots through a pair of portals), Glue (puddles that halve your speed) and Grappler (hooks you and yanks you over). Each plays differently (the Salvo, for example, fires bursts of 5 bouncing missiles). Every tank has its own skills that only show up while you drive it, and a solo Spiker never gets shooting skills.
 
-There are also 17 elite tanks, each with its own special gun: Prism (bouncing laser), Vortex (mini black hole), Swarm (a fan of exploding missiles), Bomber, Tesla (chain lightning), Lancer (rail beam), Cluster, Plasma, Thunder, Ion (continuous beam), Shuriken, Carrier (auto-firing drones), Napalm, Railstorm, Starfall, Razor Disc and Hacker (its dart turns an enemy to your side for 8 seconds, then it self-destructs). They unlock by reaching a level for the first time or by total kills across all your runs. A squad with a Spiker in it starts with 5 lives instead of 3. Unlock progress is saved in your browser and carries across runs; the title screen has a Delete progress button (click it twice) to start over. Pick your tank on the title screen with LB/RB, Z/C or the arrow buttons.
+There are also 17 elite tanks, each with its own special gun: Prism (bouncing laser), Vortex (mini black hole), Swarm (a fan of exploding missiles), Bomber, Tesla (chain lightning), Lancer (rail beam), Cluster, Plasma, Thunder, Ion (continuous beam), Shuriken, Carrier (auto-firing drones), Napalm, Railstorm, Starfall, Razor Disc and Hacker (its dart turns an enemy to your side for 8 seconds, then it self-destructs). There is also a secret 18th elite tank, **Omega**, which unlocks only when you earn all 16 achievements. They unlock by reaching a level for the first time or by total kills across all your runs. A squad with a Spiker in it starts with 5 lives instead of 3. Unlock progress is saved in your browser and carries across runs; the title screen has a Delete progress button (click it twice) to start over. Pick your tank on the title screen with LB/RB, Z/C or the arrow buttons. Only the host starts the game: other players, online or on phones, wait for the host to press Start.
+
+Every tank has its own skin (barrel shape, hull pattern and turret emblem), so you can tell them apart at a glance; elite tanks have gold trim, and enemy versions wear the same skin as the playable one.
+
+**Achievements:** 16 achievements (open them with the 🏆 button on the title screen or in the garage), such as reaching level 50, beating an elite boss, 1,000 total kills, winning Versus, Teams and Battle Royale, and spiking a tank with the Fisherman. They are saved in your browser and don't count while cheats are on. Earning all of them unlocks Omega.
 
 There are 120 skills across five rarities: Common, Rare, Epic, Legendary and Mythic. Most skills can be upgraded many times (up to 10 ranks), and each card shows exactly what the next rank changes. Rarer cards get a little more likely the deeper the run goes, and the Lucky Charm skill boosts them further.
 
@@ -20,7 +24,8 @@ Fight your friends instead of the enemy tanks. Only the host picks the mode: on 
 
 - Each round is a random arena with no enemy tanks; players start in different corners with a moment of shield.
 - Last tank standing wins the round; the first player to 3 round wins is the champion.
-- Every tank's real weapon and special works against other players (homing shells, lightning, drones, minions, crawling mines, beams, blasts and so on). Your own minions, turrets and Hive halves never hurt you.
+- Tanks that are too strong or make no sense against players can't be used in Versus, Teams or Battle Royale (they play as Standard): every elite tank (Prism, Vortex, Swarm, Bomber, Tesla, Lancer, Cluster, Plasma, Thunder, Ion, Shuriken, Carrier, Napalm, Railstorm, Starfall, Razor Disc, Hacker and the secret Omega) and Pulse. The garage marks them **Not in this mode**. Hacker is allowed in Battle Royale only.
+- Every other tank's real weapon and special works against other players (homing shells, lightning, drones, minions, crawling mines, beams, blasts and so on). Your own minions, turrets and Hive halves never hurt you.
 - Your shells always hit opponents but never hurt you, unless you turn **friendly fire** on (then your own shells, and in Teams your teammates', can hit you). There are no skills, slot machines or lives, and Versus kills never count toward tank unlocks.
 - Works locally, online and in TV mode.
 
@@ -34,12 +39,13 @@ Switch the mode to **Teams** (press X once more after Versus, or tap **Teams**) 
 
 ## Battle Royale
 
-The host picks **Battle Royale** on the title screen (in TV mode, on the TV) and anyone presses Start. It's players only, so it needs 2 to 4 players.
+The host picks **Battle Royale** on the title screen (in TV mode, on the TV) and presses Start. It's players only, so it needs 2 to 4 players.
 
 - A giant map (60 x 40 tiles, six times a normal level), different every match, full of wooden blocks, crates and pits.
 - Everyone who joined is dropped far apart on the map. There are no computer tanks.
 - The screen follows your tank. With more than one player on the same screen (or on the TV), it zooms out to keep everyone in view; online players each follow their own tank. A minimap in the corner shows the zone and every tank.
 - The zone (purple ring) starts shrinking after 30 seconds. Stay outside it for 3 seconds and the storm destroys your tank.
+- **Hacker** works differently here: its dart makes a rival work for you for 30 seconds. While hacked, they can't hurt you and you can't hurt them; when the timer runs out, they explode and you get the kill.
 - Last tank standing wins; everyone else gets their placement.
 
 ## Controls
@@ -100,6 +106,8 @@ node tests/tanks.test.js
 node tests/versus.test.js
 node tests/br.test.js
 node tests/ui.test.js
+node tests/achievements.test.js
+node tests/skins.test.js
 ```
 
 ## Online play
