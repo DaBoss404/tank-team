@@ -768,7 +768,7 @@ const ACH = [
 let ACHS = store.get('rr-ach-v1', {}) || {};
 const achCount = () => ACH.filter(a => ACHS[a[0]]).length;
 const achAll = () => achCount() === ACH.length;
-const cheatsOn = () => !!(CHEAT.god || CHEAT.level > 1 || CHEAT.lives);
+const cheatsOn = () => !!(CHEAT.god || CHEAT.level > 1 || CHEAT.lives || (typeof MY_RPS !== 'undefined' && MY_RPS) || (typeof G !== 'undefined' && G.slots && G.slots.some(s => s && s.rps)));
 function grantAch(id) {
   if (ACHS[id] || !ACH.some(a => a[0] === id) || cheatsOn() || (typeof DEMO !== 'undefined' && DEMO.on)) return;
   const before = achAll(); ACHS[id] = Date.now(); store.set('rr-ach-v1', ACHS);
@@ -1202,11 +1202,29 @@ addEventListener('keydown', e => {
   if (!netEl.hidden) { if (e.code === 'Escape') closeNet(); return; }
   if (!cheatEl.hidden) { if (e.code === 'Escape') closeCheat(); return; }
   if (typing(e)) return;
+  if (G.state === 'paused' && rpsKey(e)) return;
   if (PREVENT.has(e.code)) e.preventDefault();
   if (!e.repeat) kb.pressed.add(e.code);
   kb.keys.add(e.code); unlockAudio();
 });
 addEventListener('keyup', e => kb.keys.delete(e.code));
+// Paused: type a number on the keyboard to set how many bullets per second your tank fires (0 or Backspace = normal).
+// Applies to the keyboard player on this device. Counts as a cheat (achievements pause while it's on).
+let MY_RPS = 0, rpsBuf = '', rpsAt = 0;
+function rpsKey(e) {
+  const m = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
+  if (!m && e.code !== 'Backspace') return false;
+  if (slotOfMine('kb') < 0) return false;
+  e.preventDefault();
+  const now = performance.now(); if (now - rpsAt > 1500) rpsBuf = ''; rpsAt = now;
+  if (m) rpsBuf = (rpsBuf + m[1]).replace(/^0+/, '').slice(-2); else rpsBuf = rpsBuf.slice(0, -1);
+  MY_RPS = +rpsBuf || 0;
+  if (NET.mode === 'client') send({ t: 'rps', n: MY_RPS }); else { const i = slotOf('kb'); if (G.slots[i]) G.slots[i].rps = MY_RPS; }
+  sfx('tick'); lastOv = null; return true;
+}
+// the keyboard player's slot on this device (online, a client's keyboard is 'r:<id>:kb' on the host)
+function slotOfMine(k) { return slotOf(NET.mode === 'client' ? 'r:' + NET.myId + ':' + k : k); }
+const rpsOf = t => { const s = G.slots[t.slot]; return s && s.rps > 0 && !t.ally && !t.half ? s.rps : 0; };
 addEventListener('blur', () => kb.keys.clear());
 cv.addEventListener('mousemove', e => {
   const r = cv.getBoundingClientRect();
@@ -2254,7 +2272,9 @@ function updatePlayer(t, dt, active) {
     if (t.pullT > 0 && t.pullOver) inp = Object.assign({}, inp, { mx: 0, my: 0 }); // can't drive while reeled over walls (can still aim and shoot)
   }
   if (t.frozen > 0) { t.frozen -= dt; return; } // frozen by a Freezer
-  const mag = Math.min(1, Math.hypot(inp.mx, inp.my)), ch = chassisOf(t);
+  const rps = rpsOf(t), ch0 = chassisOf(t);
+  if (rps) inp = Object.assign({}, inp, { fire: inp.fire || inp.fireHeld }); // custom fire rate: hold fire to keep shooting
+  const mag = Math.min(1, Math.hypot(inp.mx, inp.my)), ch = rps ? Object.assign({}, ch0, { ammoAdd: (ch0.ammoAdd || 0) + Math.ceil(rps * 2.5) }) : ch0;
   t.dashCd = (t.dashCd || 0) - dt; t.blinkCd = (t.blinkCd || 0) - dt;
   if (t.dashT > 0) {
     // Spiker dash
@@ -2391,6 +2411,7 @@ function updatePlayer(t, dt, active) {
       }
     }
   }
+  if (rps && t.cool > 1 / rps) t.cool = 1 / rps; // custom fire rate set on the pause screen
   if (sk('recharge') && t.armor < t.armorMax) {
     t.repairT = (t.repairT || 0) + dt;
     if (t.repairT >= F.recharge(sk('recharge'))) {
@@ -3658,6 +3679,7 @@ function onHostData(pid, d) {
       if (a) achToast(`🏆 ${sl >= 0 ? 'P' + (sl + 1) : cleanName(p.name)} earned: ${a[1]}`, a[2]);
       break;
     }
+    case 'rps': { const i = G.slots.findIndex(s => s && s.dev === 'r:' + pid + ':kb'); if (i >= 0) G.slots[i].rps = clamp(d.n | 0, 0, 99); break; }
     case 'pick': if (Object.keys(p.input).length && G.slots.some(s => s && s.dev.startsWith('r:' + pid + ':'))) chooseSkill(d.i | 0); break;
   }
 }
@@ -4914,7 +4936,8 @@ function overlayHTML() {
       return `<div class="panel banner"><h2>Paused</h2>${G.msg ? `<div class="warn">${esc(G.msg)}</div>` : ''}
         <div class="row" style="justify-content:center">${ST} resume</div>
         <div class="row" style="justify-content:center"><span>${ffTxt}</span></div>
-        <div class="row" style="justify-content:center"><span>${BB} <span class="k">Q</span> quit to title</span></div></div>`;
+        <div class="row" style="justify-content:center"><span>${BB} <span class="k">Q</span> quit to title</span></div>
+        ${slotOfMine('kb') >= 0 ? `<div class="note">Fire rate: type a number for bullets per second (hold fire to keep shooting), 0 for normal. Now: <b>${MY_RPS ? MY_RPS + ' per second' : 'normal'}</b>${MY_RPS ? ' · achievements are paused' : ''}</div>` : ''}</div>`;
     case 'clear': {
       const bl = 1 + sk('trophy'), bonus = G.bossKill ? `<div class="note">Boss destroyed. ${bl === 1 ? 'Bonus life' : bl + ' bonus lives'} earned.</div>` : '';
       return `<div class="panel banner"><div class="eyebrow">Level ${G.level}</div><h2>${G.bossKill ? 'Boss down' : 'Cleared'}</h2>${bonus}</div>`;
