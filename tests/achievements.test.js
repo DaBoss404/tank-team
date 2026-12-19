@@ -25,6 +25,8 @@ const ach = p => p.evaluate(() => JSON.parse(localStorage.getItem('rr-ach-v1') |
     await ctx.addInitScript({ path: path.join(__dirname, 'fakepeer.js') });
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
     await p.goto(URL + '#debug'); await wait(400);
+    // remember every banner the host shows
+    await p.evaluate(() => { window.__toasts = []; new MutationObserver(() => window.__toasts.push(document.querySelector('#achtoast').textContent)).observe(document.querySelector('#achtoast'), { childList: true, subtree: true }); });
     check('title screen has an Achievements button (0/18)', /Achievements 0\/18/.test(await p.textContent('#overlay')));
     await p.click('[data-act="ach"]'); await wait(200);
     const list = await p.evaluate(() => ({ open: !document.querySelector('#ach').hidden, n: document.querySelectorAll('#ach-list li').length, secret: /secret, very strong tank/.test(document.querySelector('#ach-list').textContent) }));
@@ -85,7 +87,7 @@ const ach = p => p.evaluate(() => JSON.parse(localStorage.getItem('rr-ach-v1') |
     await p.evaluate(() => { const G = RR_DEBUG.G, pl = G.tanks.find(t => t.team === 'p'), bo = G.tanks.find(t => t.boss); RR_DEBUG.hurt(bo, pl, 9999); });
     check('an online player earns the boss achievement on their own device', await until(async () => !!(await ach(c)).boss, 3000));
     check('playing online earns Party Time', await until(async () => !!(await ach(c)).online, 3000));
-    check('the host screen announces what the other player earned', await until(() => p.evaluate(() => /P2 earned/.test(document.querySelector('#achtoast').textContent)), 12000));
+    check('the host screen announces what the other player earned', await until(() => p.evaluate(() => window.__toasts.some(t => /P2 earned/.test(t))), 20000));
     await ctx.close();
   }
   // all achievements: Omega unlocks

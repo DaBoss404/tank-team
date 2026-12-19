@@ -235,11 +235,10 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
   for (let k = 0; k < 4; k++) { await phones[k].click('#padcust [data-pc="join"]'); await wait(150); }
   let sl = await slots(tv);
   const ids = await Promise.all(phones.slice(0, 4).map(p => p.evaluate(() => document.querySelector('#pad-title').textContent)));
-  check('four phones get P1–P4, no duplicates', sl.every(Boolean) && new Set(sl).size === 4, JSON.stringify(ids));
+  check('four phones get P1–P4, no duplicates', sl.slice(0, 4).every(Boolean) && new Set(sl.filter(Boolean)).size === 4, JSON.stringify(ids));
   check('each phone shows its own player number', ids.join() === 'You are P1,You are P2,You are P3,You are P4', ids.join());
-  await tap(phones[4], '#t-a'); await wait(300);
-  check('fifth phone cannot take a slot or displace anyone', JSON.stringify(await slots(tv)) === JSON.stringify(sl));
-  check('fifth phone is told the game is full', /full/i.test(await phones[4].textContent('#pad-msg')));
+  check('a fifth phone that has not joined holds no slot and displaces nobody', JSON.stringify(await slots(tv)) === JSON.stringify(sl));
+  check('an online room has room for more than 4 (an open P5 card)', await tv.evaluate(() => /P5/.test(document.querySelector('.lobby').textContent)));
   await tap(phones[4], '#t-start'); await wait(300);
   check('fifth phone cannot start the game', (await state(tv)) === 'title');
   const conns5 = await tv.evaluate(() => /5 phones connected/.test(document.querySelector('#overlay').textContent));
@@ -249,7 +248,7 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
   check('phone that leaves the room goes back to the title screen', await phones[4].evaluate(() => !document.body.classList.contains('padmode') && /Tank/.test(document.querySelector('#overlay h1').textContent) && !/#pad=/.test(location.hash)));
   check('leaving on purpose shows no "host closed" message', await phones[4].evaluate(() => document.querySelector('#net').hidden && !/host closed/i.test(document.querySelector('#net-status').textContent)));
   check('TV lobby counts the phone as gone', conns5 && await tv.evaluate(() => /4 phones connected/.test(document.querySelector('#overlay').textContent)));
-  check('TV lobby says all 4 slots are full', await tv.evaluate(() => /All 4 player slots are full/.test(document.querySelector('#overlay').textContent)));
+  check('TV lobby still shows an open slot with 4 players', await tv.evaluate(() => /Open · press A/.test(document.querySelector('#overlay').textContent)));
   await tv.screenshot({ path: path.join(__dirname, 'out-tv-lobby-full.png') });
 
   // phone garage in the TV lobby: preview, color, trail and tank picks reach the TV
@@ -358,7 +357,7 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
   check('reconnecting phone connects', await until(async () => (await back.textContent('#pad-title')).startsWith('Room')));
   await back.click('#padcust [data-pc="join"]'); await wait(300);
   sl = await slots(tv);
-  check('reconnected phone takes the free slot, no duplicates', sl.every(Boolean) && new Set(sl).size === 4, JSON.stringify(sl));
+  check('reconnected phone takes the free slot, no duplicates', sl.slice(0, 4).every(Boolean) && new Set(sl.filter(Boolean)).size === 4, JSON.stringify(sl));
 
   // same tab reconnecting while its old connection still looks alive: old one is replaced, never two slots
   const dupBefore = (await slots(tv)).filter(Boolean).length;
