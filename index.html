@@ -1765,7 +1765,11 @@ function rollReels(lvl) {
 const REEL_STOPS = [0, 1, 2].map(i => [1.0 + i * .55, 1.55 + i * .55]);
 const REEL_DONE = REEL_STOPS[2][1] + 1.3;
 const SKILL_EVERY = 3; // a solo player picks a skill after every 3rd level
-const skillsOn = () => joinedCount() <= 1 && !inVs(); // co-op runs have no skill picks (and Versus has none)
+// Skill picks are optional (the host turns them on or off, solo or multiplayer); Versus, Teams and Battle Royale have none
+let USE_SKILLS = store.get('rr-skills', true) !== false;
+const skillsOn = () => USE_SKILLS && !inPvp();
+function toggleSkills() { USE_SKILLS = !USE_SKILLS; store.set('rr-skills', USE_SKILLS); sfx('tick'); lastOv = null; if (typeof lastCust !== 'undefined') lastCust = ''; }
+const skillsBtn = () => inPvp() ? '' : NET.mode === 'client' ? `<span>Skills: <b>${USE_SKILLS ? 'On' : 'Off'}</b> <span class="note">(the host sets it)</span></span>` : `<button type="button" class="mchip" data-act="skills">Skills: <b>${USE_SKILLS ? 'On' : 'Off'}</b></button>`;
 // ---------- Versus: players fight each other ----------
 const inVs = () => G.mode === 'vs' || G.mode === 'team'; // any player-vs-player mode
 const inTeam = () => G.mode === 'team';
@@ -3743,7 +3747,7 @@ function snapGrid() {
 }
 function sendSnapshot() {
   if (!Object.keys(NET.conns).length) { NET.events = []; return; }
-  broadcast({ t: 'snap', gc: COLS, gr: ROWS, br: G.br ? { cx: r1(G.br.cx), cy: r1(G.br.cy), r: r1(G.br.r), t: r1(G.br.t), place: G.br.place, winner: G.br.winner, total: G.br.total, left: G.br.left, hack: G.br.hack || {} } : null, md: G.mode, vs: G.vs, tms: [0, 1, 2, 3].map(k => teamOf(k)), ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
+  broadcast({ t: 'snap', gc: COLS, gr: ROWS, br: G.br ? { cx: r1(G.br.cx), cy: r1(G.br.cy), r: r1(G.br.r), t: r1(G.br.t), place: G.br.place, winner: G.br.winner, total: G.br.total, left: G.br.left, hack: G.br.hack || {} } : null, md: G.mode, vs: G.vs, tms: [0, 1, 2, 3].map(k => teamOf(k)), ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, sk: USE_SKILLS ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
     sk: G.skills, rl: G.reels, as: G.strikes.map(s => [r1(s.x), r1(s.y), r2(s.t), s.team === 'e' ? 1 : 0, s.mortar ? 1 : 0, s.hole ? 1 : 0, s.zone ? 1 : 0, r1(s.r || 0), s.mini ? 1 : 0, s.glue ? 1 : 0, s.smoke ? 1 : 0]),
     pt: (G.portals || []).map(q => [r1(q.ax), r1(q.ay), r1(q.bx), r1(q.by)]), rt: r2(G.reelT), sc: G.skillChoices, cur: G.cursor, nw: G.nextWave, bk: G.bossKill ? 1 : 0,
     grid: snapGrid(),
@@ -3819,7 +3823,7 @@ function applySnap(s) {
     // host turned UNLOCKALL off: players on tanks this device hasn't really unlocked go back to the Standard tank
     if (!NET.hostAll) (Array.isArray(s.sl) ? s.sl : []).forEach((a, i) => { if (a && isMine(a[0]) && !unlockedChassis().includes(a[5])) send({ t: 'pref', slot: i, patch: { chassis: 'std' } }); });
   }
-  G.state = s.st; G.level = s.lvl | 0 || 1; G.lives = s.lv | 0; G.ff = !!s.ff; G.timer = +s.tm || 0; G.msg = s.msg || ''; G.layoutName = s.ln || '';
+  G.state = s.st; G.level = s.lvl | 0 || 1; G.lives = s.lv | 0; G.ff = !!s.ff; if (s.sk !== undefined) USE_SKILLS = !!s.sk; G.timer = +s.tm || 0; G.msg = s.msg || ''; G.layoutName = s.ln || '';
   G.skills = s.sk && typeof s.sk === 'object' ? s.sk : {}; G.reels = Array.isArray(s.rl) ? s.rl : []; G.skillChoices = Array.isArray(s.sc) ? s.sc : [];
   G.strikes = Array.isArray(s.as) ? s.as.map(a => ({ x: a[0], y: a[1], t: a[2], team: a[3] ? 'e' : 'p', mortar: !!a[4], hole: !!a[5], zone: !!a[6], r: a[7] || (a[5] ? 120 : 0), mini: !!a[8], glue: !!a[9], smoke: !!a[10] })) : [];
   G.portals = Array.isArray(s.pt) ? s.pt.map(a => ({ ax: a[0], ay: a[1], bx: a[2], by: a[3], owner: { alive: true } })) : [];
@@ -4147,8 +4151,9 @@ let wipeArm = -1e9, wipedAt = -1e9, titleTaps = [];
 ov.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   b.blur(); unlockAudio();
-  if (NET.display && !['title', 'mode', 'ff', 'start', 'ach'].includes(b.dataset.act)) return; // TV display: players use their phones; the TV picks the mode and friendly fire (and has the cheat taps)
+  if (NET.display && !['title', 'mode', 'ff', 'skills', 'start', 'ach'].includes(b.dataset.act)) return; // TV display: players use their phones; the TV picks the mode and friendly fire (and has the cheat taps)
   if (b.dataset.act === 'team') { const i = +b.dataset.slot, sl = G.slots[i]; if (sl && isMine(sl.dev)) { if (NET.mode === 'client') send({ t: 'team', slot: i }); else switchTeam(i); } return; }
+  if (b.dataset.act === 'skills') { if (NET.mode !== 'client' && G.state === 'title') toggleSkills(); return; } // only the host turns skills on or off
   if (b.dataset.act === 'ff') { if (NET.mode !== 'client' && (G.state === 'title' || G.state === 'paused')) toggleFF(); return; } // only the host sets friendly fire
   if (b.dataset.act === 'ach') { openAch(); return; }
   if (b.dataset.act === 'start') { if (NET.mode !== 'client' && G.state === 'title') startGame(); return; }
@@ -4750,7 +4755,7 @@ function drawReels() {
   c.fillText(t < REEL_STOPS[2][1] ? 'Press A or Enter to skip' : `Next wave: ${G.reels.map(r => `${r.n} ${enemyName(r.t)}`).join(' · ')}`, W / 2, 540);
   const cleared = lvl - 1, nextPick = Math.ceil(lvl / SKILL_EVERY) * SKILL_EVERY;
   c.fillStyle = '#f2b90f'; c.font = '600 14px "Chakra Petch", system-ui, sans-serif';
-  c.fillText(!skillsOn() ? 'Co-op run: no skill picks' : cleared % SKILL_EVERY === 0 ? 'Skill pick next!' : `Next skill pick after level ${nextPick}`, W / 2, 566);
+  c.fillText(!skillsOn() ? 'Skills are off: no skill picks' : cleared % SKILL_EVERY === 0 ? 'Skill pick next!' : `Next skill pick after level ${nextPick}`, W / 2, 566);
 }
 function label(x, y, text, color, a) {
   const c = ctx; c.font = GLYPH_FONT; const w = c.measureText(text).width + 10;
@@ -4892,7 +4897,7 @@ function overlayHTML() {
         ${NET.mode === 'host' ? `<div class="qr">${qrImg(NET.code)}<span class="note">Phones can be controllers: scan this code with a phone camera, then press A on the phone to join.</span></div>` : `<p class="sub">Endless co-op tank combat for up to four players. Shells bounce off walls, mines clear crates, and a destroyed tank sits out until the next level. After every level the slot machines pick the next wave, and solo players pick a skill every 3 levels. A boss arrives every 10 levels.</p>`}
         <div class="slots">${[0, 1, 2, 3].map(slotCard).join('')}</div>
         <div class="row">${modeChips()}<span class="note">${NET.mode === 'client' ? '' : '<span class="k">X</span> or ⓧ switches mode · '}${modeBlurb()}${inTeam() ? ` · ${BY} <span class="k">F</span> switches your team` : ''}</span></div>
-        <div class="row"><span>${ffTxt}${inPvp() ? ` <span class="note">(${inTeam() ? 'on: you and your teammates can hit each other' : 'on: your own shells can hit you'})</span>` : ''}</span><span class="note">D-pad ◀ ▶ color, ▲ ▼ trail, <span class="k">LB</span> <span class="k">RB</span> or <span class="k">Z</span> <span class="k">C</span> tank.</span></div>
+        <div class="row"><span>${ffTxt} ${skillsBtn()}${inPvp() ? ` <span class="note">(${inTeam() ? 'on: you and your teammates can hit each other' : 'on: your own shells can hit you'})</span>` : ''}</span><span class="note">D-pad ◀ ▶ color, ▲ ▼ trail, <span class="k">LB</span> <span class="k">RB</span> or <span class="k">Z</span> <span class="k">C</span> tank.</span></div>
         <div class="go">${NET.mode === 'client' ? (joinedCount() ? 'Waiting for the host to start the game' : `Press ${BA} to join`) : G.mode === 'br' && joinedCount() < 2 ? `Battle Royale needs 2+ players · press ${BA} to join` : inVs() && joinedCount() < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press ${BA} to join` : inTeam() && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams with Y / F' : joinedCount() ? `Press ${ST} or <span class="k">ENTER</span> to ${inVs() ? 'fight' : 'deploy'}` : `Press ${BA} to join`}</div>
         ${G.msg ? `<div class="warn">${esc(G.msg)}</div>` : ''}
         ${allTanksOpen() ? `<div class="note"><b>UNLOCKALL is on: every tank is unlocked${NET.mode === 'client' && !CHEAT.all ? ' (the host turned it on)' : ''}.</b></div>` : ''}
@@ -5147,7 +5152,7 @@ function updateCust() {
   if (document.body.classList.contains('cust') !== on) document.body.classList.toggle('cust', on);
   if (!on) { lastCust = ''; return; }
   const i = myPadSlot(), sl = i >= 0 ? G.slots[i] : null, n = joinedCount(), unl = unlockedChassis();
-  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k, myDevKey(), G.mode, i >= 0 ? teamOf(i) : '', G.ff, achCount()].join('|');
+  const key = [i, sl && sl.color, sl && sl.trail, sl && sl.chassis, n, unl.length, NET.code, PREVIEW.k, myDevKey(), G.mode, i >= 0 ? teamOf(i) : '', G.ff, USE_SKILLS, achCount()].join('|');
   if (key !== lastCust) { lastCust = key; const y = padCustEl.scrollTop; if (sl) updateGarage(i, sl, n, unl); else { padCustEl.innerHTML = custHTML(i, sl, n, unl); PREVIEW.k = null; } padCustEl.scrollTop = y; }
 }
 // The garage keeps its preview window (a live demo) between changes; only the text and pickers are redrawn
@@ -5189,6 +5194,7 @@ function updateGarage(i, sl, n, unl) {
   }).join('');
   $('#pc-right').innerHTML = `<h3>Mode · ${MODES.find(m => m[0] === G.mode)[1]}</h3>
     <p class="pc-desc">${modeBlurb()[0].toUpperCase() + modeBlurb().slice(1)}. The host picks the mode.</p>
+    ${inPvp() ? '' : `<h3>Skills · ${USE_SKILLS ? 'On' : 'Off'}</h3><div class="chip-row"><span class="pc-desc">The host sets it. ${USE_SKILLS ? 'Pick a skill after every 3rd level.' : 'No skill picks this run.'}</span></div>`}
     <h3>Friendly fire · ${G.ff ? 'On' : 'Off'}</h3><div class="chip-row"><span class="pc-desc">The host sets it. ${inPvp() ? (G.ff ? 'Your own shells can hit you' + (inTeam() ? ' and your teammates' : '') + '.' : 'Your shells only hit opponents.') : (G.ff ? 'Players can hit each other.' : 'Players can\'t hit each other.')}</span></div>
     ${inTeam() ? `<h3>Your team</h3><div class="chip-row">${TEAMS.map(([nm, col], tm) => `<button type="button" class="pchip${teamOf(i) === tm ? ' sel' : ''}" style="${teamOf(i) === tm ? `background:${col};border-color:${col};color:#fff` : `color:${col}`}" data-pc="team" data-v="${tm}">Team ${nm}</button>`).join('')}</div>` : ''}
     <h3>Color · ${COLORS[sl.color][0]}</h3><div class="sw-row">${sw}</div>
@@ -5336,7 +5342,7 @@ function lobbyHTML() {
       <div class="note">Scan the QR code with a phone camera, or open <b>${esc(location.host + location.pathname)}</b> on the phone, tap <b>Play online</b>, enter the code and tap <b>Use this phone as a controller</b>.</div></div></div>
     <div class="slots">${[0, 1, 2, 3].map(card).join('')}</div>
     <div class="row">${modeChips()}<span class="note">${modeBlurb()}. Tap a mode on this screen to switch.</span></div>
-    <div class="row"><button type="button" class="mchip" data-act="ff">Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b></button><span class="note">${inPvp() ? 'On: your own shells' + (inTeam() ? ' and your teammates\' shells' : '') + ' can hit you.' : 'On: players can hit each other.'}</span></div>
+    <div class="row"><button type="button" class="mchip" data-act="ff">Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b></button>${skillsBtn()}<span class="note">${inPvp() ? 'On: your own shells' + (inTeam() ? ' and your teammates\' shells' : '') + ' can hit you.' : 'On: players can hit each other.'}</span></div>
     <div class="go">${G.mode === 'br' && n < 2 ? 'Battle Royale needs 2+ players · press A on your phone to join' : inVs() && n < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press A on your phone to join` : inTeam() && n && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams in the phone garage' : n ? `${n}/4 ready` : 'Press A on your phone to join'}</div>
     ${n ? '<div class="row"><button type="button" class="pbtn" data-act="start" style="min-height:52px;font-size:1.2em;padding:0 2em">Start the game</button><span class="note">Only this screen can start the game.</span></div>' : ''}
     ${n >= 4 ? '<div class="full">All 4 player slots are full.</div>' : ''}

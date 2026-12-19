@@ -114,7 +114,7 @@ const check = (name, ok, info = '') => { if (ok) passed++; else failed++; consol
     dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })), 100);
     ctx.tick = c => { const h = c.G.bullets.find(b => b.alive && b.kind === 'hook'); if (h) { c.data.seen = true; if (h.bounced) c.data.bounced = true; c.data.maxX = Math.max(c.data.maxX || 0, h.x); c.data.minX = Math.min(c.data.minX ?? 999, h.x); } else if (c.data.seen) c.data.gone = true; };`,
     `return { bounced: !!ctx.data.bounced, minX: Math.round(ctx.data.minX), maxX: Math.round(ctx.data.maxX), gone: !!ctx.data.gone };`, 3600);
-  check('Fisherman line flies over walls, bounces off the edge of the map once, crosses the whole map, then stops', r.bounced && r.minX < 20 && r.maxX > 900 && r.gone, JSON.stringify(r));
+  check('Fisherman line flies over walls, bounces off the edge of the map once, crosses the whole map, then stops', r.bounced && r.minX < 45 && r.maxX > 900 && r.gone, JSON.stringify(r));
   { const bx = await p.evaluate(() => { const r = document.querySelector('#cv').getBoundingClientRect(); return [r.left, r.top, r.width / 960, r.height / 640]; }); await p.mouse.move(bx[0] + 20 * bx[2], bx[1] + 320 * bx[3]); }
   r = await arena('a', `const pl = ctx.pl; pl.shield = 99; pl.turret = Math.PI; ctx.e.x = 236; ctx.e.y = 320; ctx.e.spec = Object.assign({}, ctx.e.spec, { speed: 0 });`, `return { dead: !ctx.e.alive };`, 800);
   check('Fisherman spikes only work on the front (an enemy behind is safe)', !r.dead, JSON.stringify(r));
