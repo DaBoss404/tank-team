@@ -63,6 +63,11 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #overlay button{pointer-events:auto}
 #ach{position:fixed;inset:0;background:rgba(10,8,6,.72);display:grid;place-items:center;z-index:20;padding:16px}
 #ach[hidden]{display:none}
+#achtoast{position:fixed;left:50%;top:12px;transform:translate(-50%,-140%);z-index:99999;background:#1f1a14;color:#fff7e0;border:2px solid #f2b90f;border-radius:12px;padding:10px 18px;box-shadow:0 6px 24px rgba(0,0,0,.45);transition:transform .35s ease;pointer-events:none;text-align:center;max-width:calc(100vw - 32px);font-family:inherit}
+#achtoast.on{transform:translate(-50%,0)}
+#achtoast b{display:block;font-size:17px;color:#f2b90f}
+#achtoast span{display:block;font-size:13px;opacity:.85;margin-top:2px}
+#ach-list .prog{display:block;font-style:normal;font-size:12px;color:#b45309;margin-top:2px}
 #ach .net-card{max-height:calc(100vh - 40px);overflow-y:auto;touch-action:pan-y}
 .achlist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .achlist li{display:grid;grid-template-columns:28px 1fr;gap:2px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:6px;opacity:.6}
@@ -293,6 +298,7 @@ body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user
 </style>
 </head>
 <body>
+<div id="achtoast" aria-live="polite"></div>
 <div id="app">
   <header id="hud">
     <div class="hgroup"><span class="lbl">Level</span><b id="h-stage">–</b><span id="h-name"></span><span id="h-room"></span></div>
@@ -698,7 +704,7 @@ const CHASSIS = {
   cln: { name: 'Clone',     desc: 'No mines. The mine button sends out a decoy that looks like you, charges the nearest enemy, shoots at it and sometimes dodges shells; enemies chase and shoot it (up to 2).', clone: true },
   pls: { name: 'Pulse',     desc: 'No gun. Fire sends out a shockwave that destroys nearby enemies and their shells.', pulse: true, cd: 14 },
   rfl: { name: 'Reflector', desc: 'Enemy shells that hit you have a 40% chance to bounce back as yours.', reflectP: .4 },
-  fsh: { name: 'Fisherman', desc: 'Two spikes on the front. Fire casts a fishing line that reels the target into your spikes. It can still shoot back while it\'s reeled in.', fish: true, cd: 2 },
+  fsh: { name: 'Fisherman', desc: 'A fishing rod and two spikes on the front. Cast the line as far as you like, even over walls (it bounces off the edge of the map once), and reel the catch straight into your spikes. The catch can still shoot back while it\'s reeled in.', fish: true, cd: 1.6 },
   hnt: { name: 'Hunter',    desc: 'Your mines crawl toward the nearest enemy (one extra mine at a time). Any shell sets a mine off early.', hunt: 55, huntMines: 1 },
   orbt: { name: 'Orbiter',  desc: 'Three orbs circle you and block enemy shells. Fire launches an orb; they grow back over time.', orbs: 3 },
   u:   { name: 'Summoner', desc: 'Summons a minion tank every 6 seconds (up to 3) that fights on its own.', summon: true, minions: 3, sumT: 6 },
@@ -741,6 +747,8 @@ const eliteNeed = k => { const u = CHASSIS[k].unlock; return u.ach ? `${achCount
 // ---------- achievements (saved on each device, like unlocks; earning all of them unlocks Omega) ----------
 const ACH = [
   ['first', 'First Blood', 'Destroy your first enemy tank.'],
+  ['k25', 'Tank Hunter', 'Destroy 25 tanks in total.'],
+  ['unlock1', 'New Ride', 'Unlock your first tank by destroying 20 of a type.'],
   ['lvl10', 'Getting Started', 'Reach level 10.'],
   ['lvl25', 'Veteran', 'Reach level 25.'],
   ['lvl50', 'Legend', 'Reach level 50.'],
@@ -760,14 +768,29 @@ const ACH = [
 let ACHS = store.get('rr-ach-v1', {}) || {};
 const achCount = () => ACH.filter(a => ACHS[a[0]]).length;
 const achAll = () => achCount() === ACH.length;
-const cheatsOn = () => !!(CHEAT.all || CHEAT.god || CHEAT.level > 1 || CHEAT.lives || (typeof NET !== 'undefined' && NET.hostAll));
+const cheatsOn = () => !!(CHEAT.god || CHEAT.level > 1 || CHEAT.lives);
 function grantAch(id) {
   if (ACHS[id] || !ACH.some(a => a[0] === id) || cheatsOn() || (typeof DEMO !== 'undefined' && DEMO.on)) return;
   const before = achAll(); ACHS[id] = Date.now(); store.set('rr-ach-v1', ACHS);
   const a = ACH.find(x => x[0] === id);
   G.parts.push({ kind: 'text', x: W / 2, y: 110, vx: 0, vy: -10, life: 4, max: 4, size: 0, grow: 0, color: '#f2b90f', text: 'ACHIEVEMENT: ' + a[1].toUpperCase() });
   if (!before && achAll()) G.parts.push({ kind: 'text', x: W / 2, y: 140, vx: 0, vy: -10, life: 5, max: 5, size: 0, grow: 0, color: '#4ade80', text: 'SECRET TANK UNLOCKED: OMEGA' });
+  achToast('🏆 Achievement: ' + a[1], a[2]);
+  if (!before && achAll()) achToast('⭐ Secret tank unlocked: Omega', 'You earned every achievement.');
+  if (typeof NET !== 'undefined' && NET.mode === 'client') send({ t: 'got', id }); // so the host's screen (the TV) can announce it too
   playSfx('legend'); lastOv = null; if (typeof lastCust !== 'undefined') lastCust = '';
+}
+// A banner at the top of the screen (shows on every screen: title, game, phone controller, TV)
+const achQ = []; let achBusy = false;
+function achToast(title, sub) {
+  achQ.push([title, sub]); if (achBusy) return;
+  const next = () => {
+    const el = document.getElementById('achtoast'), it = achQ.shift();
+    if (!el || !it) { achBusy = false; return; }
+    achBusy = true; el.innerHTML = `<b></b><span></span>`; el.querySelector('b').textContent = it[0]; el.querySelector('span').textContent = it[1] || '';
+    el.classList.add('on'); setTimeout(() => { el.classList.remove('on'); setTimeout(next, 400); }, 3600);
+  };
+  next();
 }
 // Achievements that come from saved progress on this device
 let achT = 0;
@@ -775,9 +798,10 @@ function checkAch(dt) {
   achT -= dt; if (achT > 0) return; achT = .5;
   if (BEST.kills >= 1) grantAch('first');
   if (BEST.level >= 10) grantAch('lvl10'); if (BEST.level >= 25) grantAch('lvl25'); if (BEST.level >= 50) grantAch('lvl50');
+  if (BEST.kills >= 25) grantAch('k25');
   if (BEST.kills >= 100) grantAch('k100'); if (BEST.kills >= 1000) grantAch('k1000');
   const real = KILL_TANKS.filter(k => (KILLS[k] || 0) >= KILL_NEED).length;
-  if (real >= 10) grantAch('unlock10'); if (real >= 20) grantAch('unlock20');
+  if (real >= 1) grantAch('unlock1'); if (real >= 10) grantAch('unlock10'); if (real >= 20) grantAch('unlock20');
   if (NET.mode !== 'off' && NET.roster.length >= 2 && G.state !== 'title') grantAch('online');
 }
 // Achievements earned in a game: the host sends them to whoever's device should get them
@@ -901,7 +925,7 @@ const TANK_SKILLS = [
   addSk('dbl', 'dbl_bnc', 'rare', 'Double Bounce', 'Double shells bounce more.', 2, 'bnc', 0, 1, 'Extra bounces', v => '+' + v),
   addSk('frz', 'frz_time', 'common', 'Deep Freeze', 'Enemies stay frozen longer.', 3, 'freezeT', 2, .5, 'Freeze time', secs),
   addSk('frz', 'frz_area', 'rare', 'Cold Snap', 'Freeze enemies in a wider area.', 3, 'freezeR', 70, 15, 'Freeze area', v => v + 'px'),
-  addSk('fsh', 'fsh_long', 'common', 'Long Line', 'Cast your fishing line farther.', 3, 'lineK', 1, .2, 'Line range', pct),
+  addSk('fsh', 'fsh_long', 'common', 'Quick Reel', 'Reel your catch in even faster.', 3, 'reelK', 1, .2, 'Reel speed', pct),
   rateSk('fsh', 'fsh_rate', 'rare', 'Quick Cast', 'Cast the line more often.', 3),
   addSk('hnt', 'hnt_more', 'rare', 'Bigger Pack', 'Lay even more Hunter mines at once.', 2, 'huntMines', 1, 1, 'Extra mines', v => '+' + v),
   addSk('hnt', 'hnt_fast', 'common', 'Fast Crawlers', 'Hunter mines crawl faster.', 3, 'hunt', 55, 15, 'Crawl speed', v => v + ' px/s'),
@@ -1838,11 +1862,13 @@ function tankFree(x, y, rad = R) {
     }
   return true;
 }
+// The Fisherman's line flies over walls and blocks: only the edge of the map stops it
+const offMap = (x, y) => x < 0 || y < 0 || x >= W || y >= H;
 function advance(o, d) {
   const nx = o.x + o.dx * d, ny = o.y + o.dy * d;
-  const ex = Math.sign(o.dx) * 3, ey = Math.sign(o.dy) * 3;
-  const hx = bb(nx + ex, o.y), hy = bb(o.x, ny + ey);
-  if (hx || hy || bb(nx + ex, ny + ey)) {
+  const ex = Math.sign(o.dx) * 3, ey = Math.sign(o.dy) * 3, solid = o.over ? offMap : bb;
+  const hx = solid(nx + ex, o.y), hy = solid(o.x, ny + ey);
+  if (hx || hy || solid(nx + ex, ny + ey)) {
     if (o.bounces <= 0) return 'dead';
     o.bounces--;
     if (hx) o.dx = -o.dx; if (hy) o.dy = -o.dy; if (!hx && !hy) { o.dx = -o.dx; o.dy = -o.dy; }
@@ -1873,9 +1899,9 @@ function shoot(t, ang, speed, bounces, kind = 'shell', o = {}) {
   const reach = (t.r || R) + 8, side = o.side || 0;
   const tx = t.x + Math.cos(ang) * reach - Math.sin(ang) * side, ty = t.y + Math.sin(ang) * reach + Math.cos(ang) * side;
   t.recoil = 1;
-  if (bb(tx, ty)) { if (o.fx !== false) { emit({ t: 'puff', x: r1(tx), y: r1(ty), n: 5 }); sfx('pop'); } return; }
+  if (!o.over && bb(tx, ty)) { if (o.fx !== false) { emit({ t: 'puff', x: r1(tx), y: r1(ty), n: 5 }); sfx('pop'); } return; }
   G.bullets.push({ id: ++G.idSeq, x: tx, y: ty, dx: Math.cos(ang), dy: Math.sin(ang), speed, bounces, owner: t, team: o.team || t.team,
-    slot: (o.team || t.team) === 'p' ? (o.slot ?? t.slot) : -1, kind, rocket: kind === 'rocket' || kind === 'missile', life: o.life || 0, age: 0, bounced: false, alive: true, trailT: 0, pierce: o.pierce || 0, hitIds: [], base: speed, fis: o.fis || false, accel: o.accel || 0, homeP: o.homeP || 0, freeze: o.freeze || 0, home: o.home || 0, big: !!o.big, wpn: o.wpn || null, hr: o.hr || 0 });
+    slot: (o.team || t.team) === 'p' ? (o.slot ?? t.slot) : -1, kind, rocket: kind === 'rocket' || kind === 'missile', life: o.life || 0, age: 0, bounced: false, alive: true, trailT: 0, pierce: o.pierce || 0, hitIds: [], base: speed, fis: o.fis || false, accel: o.accel || 0, homeP: o.homeP || 0, freeze: o.freeze || 0, home: o.home || 0, big: !!o.big, wpn: o.wpn || null, hr: o.hr || 0, over: !!o.over });
   t.bullets++; t.lastShot = G.time;
   if (o.fx !== false && kind !== 'flame') {
     emit({ t: 'muz', x: r1(tx), y: r1(ty), a: r2(ang) });
@@ -2110,6 +2136,17 @@ function explode(m) {
 }
 
 // ---------- updates ----------
+// Being pulled by a hook. A Fisherman's line reels its catch in fast, straight over walls and blocks.
+function pullStep(t, dt, base) {
+  t.pullT -= dt; const g = t.pullBy;
+  if (!g || !g.alive) { t.pullT = 0; if (t.pullOver) collideTank(t); return; }
+  const d = dist(g, t), stop = (g.r || R) + (t.r || R) + 2;
+  if (d <= stop) { t.pullT = 0; if (t.pullOver) collideTank(t); return; }
+  if (t.pullOver) {
+    const step = Math.min(d - stop, (t.pullSpd || base) * dt); t.x += (g.x - t.x) / d * step; t.y += (g.y - t.y) / d * step;
+    t.tread += step; if (t.pullT <= 0) collideTank(t);
+  } else moveTank(t, (g.x - t.x) / d * (t.pullSpd || base), (g.y - t.y) / d * (t.pullSpd || base), dt);
+}
 function moveTank(t, vx, vy, dt) {
   const ox = t.x, oy = t.y;
   t.x += vx * dt; t.y += vy * dt; collideTank(t);
@@ -2213,8 +2250,8 @@ function updatePlayer(t, dt, active) {
   if (t.empT > 0) { t.empT -= dt; inp = Object.assign({}, inp, { fire: false, fireHeld: false }); } // EMP: gun jammed
   if (t.pullT > 0) {
     // Grappler hook: yanked toward the Grappler
-    t.pullT -= dt; const g = t.pullBy;
-    if (g && g.alive) { const d = dist(g, t); if (d > (g.r || R) + (t.r || R) + 2) moveTank(t, (g.x - t.x) / d * 330, (g.y - t.y) / d * 330, dt); else t.pullT = 0; } else t.pullT = 0;
+    pullStep(t, dt, 330);
+    if (t.pullT > 0 && t.pullOver) inp = Object.assign({}, inp, { mx: 0, my: 0 }); // can't drive while reeled over walls (can still aim and shoot)
   }
   if (t.frozen > 0) { t.frozen -= dt; return; } // frozen by a Freezer
   const mag = Math.min(1, Math.hypot(inp.mx, inp.my)), ch = chassisOf(t);
@@ -2226,7 +2263,7 @@ function updatePlayer(t, dt, active) {
     if (sk('bulldoze')) smashCrates(t.x + Math.cos(t.turret) * (R + 6), t.y + Math.sin(t.turret) * (R + 6));
     steerBody(t, t.turret, 14, dt); moveTank(t, Math.cos(t.turret) * v, Math.sin(t.turret) * v, dt);
     if (t.dashT <= 0) dashEnd(t);
-  } else if (mag > .05) {
+  } else if (mag > .05 && !(t.pullT > 0 && t.pullOver)) {
     steerBody(t, Math.atan2(inp.my, inp.mx), 8, dt);
     const sp = PSPEED * F.drive(sk('treads')) * (G.adren > 0 ? 1.3 : 1) * (ch.drive || 1) * (t.under ? 1.6 : 1) * glueK(t);
     moveTank(t, inp.mx * sp, inp.my * sp, dt);
@@ -2259,7 +2296,7 @@ function updatePlayer(t, dt, active) {
   } else if (ch.fish) {
     // Fisherman: cast the line (one at a time)
     const out = G.bullets.find(b => b.alive && b.owner === t && b.kind === 'hook');
-    if (inp.fire && t.cool <= 0 && !out) { shoot(t, t.turret, 470, 0, 'hook', { wpn: 'fish', life: .85 * (ch.lineK || 1) }); t.cool = PCD * ch.cd * rateK; sfx('clank'); }
+    if (inp.fire && t.cool <= 0 && !out) { shoot(t, t.turret, 620, 1, 'hook', { wpn: 'fish', over: true }); t.cool = PCD * ch.cd * rateK; sfx('clank'); }
     const reeled = G.tanks.find(o => o.alive && o.pullBy === t && o.pullT > 0);
     t.gx = out ? out.x : reeled ? reeled.x : 0; t.gy = out ? out.y : reeled ? reeled.y : 0; // the line, for drawing
   } else if (ch.hack) {
@@ -2585,8 +2622,7 @@ function updateEnemy(t, dt, active) {
   if (t.frozen > 0) { t.frozen -= dt; return; }
   if (t.hacked > 0) { updateHacked(t, dt); return; }
   if (t.pullT > 0) {
-    t.pullT -= dt; const g = t.pullBy;
-    if (g && g.alive) { const d = dist(g, t); if (d > (g.r || R) + (t.r || R) + 2) moveTank(t, (g.x - t.x) / d * 300, (g.y - t.y) / d * 300, dt); else t.pullT = 0; } else t.pullT = 0;
+    pullStep(t, dt, 300);
     return;
   }
   if (S.rewind) {
@@ -3102,12 +3138,12 @@ function updateBullets(dt) {
             if (b.kind === 'emp') { t.empT = (b.owner.spec && b.owner.spec.jam) || 3; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'JAMMED', c: '#fde047' }); sfx('zap'); rumble(t.dev, .3, .5, 200); killBullet(b, false); }
             else if (b.kind === 'goo') { G.strikes.push({ x: t.x, y: t.y, t: 6, team: 'e', owner: b.owner, r: 55, glue: true }); emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'STUCK IN GLUE', c: '#86efac' }); sfx('pop'); killBullet(b, false); }
             else if (b.kind === 'sticky') { b.stuckT = 1.5; b.on = t; b.ox = b.x - t.x; b.oy = b.y - t.y; b.speed = 0; b.acc = 0; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'BOMB STUCK!', c: '#fb923c' }); sfx('clank'); rumble(t.dev, .4, .4, 200); }
-            else { t.pullT = b.owner.spec && b.owner.spec.fish ? 1.6 : .8; t.pullBy = b.owner; emit({ t: 'spk', x: r1(t.x), y: r1(t.y), n: 8, v: 120 }); sfx('clank'); rumble(t.dev, .5, .3, 200); killBullet(b, false); }
+            else { const fsh = b.owner.spec && b.owner.spec.fish; t.pullT = fsh ? 1.6 : .8; t.pullBy = b.owner; t.pullOver = false; t.pullSpd = fsh ? 480 : 0; emit({ t: 'spk', x: r1(t.x), y: r1(t.y), n: 8, v: 120 }); sfx('clank'); rumble(t.dev, .5, .3, 200); killBullet(b, false); }
             break;
           }
           if (b.wpn === 'fish' && b.team === 'p' && isFoe(b.owner, t)) {
             if (t.boss) hurtTank(t, b.owner, F.bossDmg(sk('heavy')));
-            else { t.pullT = 1.6; t.pullBy = b.owner; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'HOOKED!', c: '#22c55e' }); rumble(t.dev, .5, .3, 200); }
+            else { t.pullT = 6; t.pullBy = b.owner; t.pullOver = true; t.pullSpd = 850 * (chassisOf(b.owner).reelK || 1); emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'HOOKED!', c: '#22c55e' }); rumble(t.dev, .5, .3, 200); }
             emit({ t: 'spk', x: r1(t.x), y: r1(t.y), n: 8, v: 120 }); sfx('clank'); killBullet(b, false); break;
           }
           if (b.wpn === 'hack' && b.team === 'p' && t.team === 'p' && G.mode === 'br' && G.br && isFoe(b.owner, t)) {
@@ -3616,6 +3652,12 @@ function onHostData(pid, d) {
     case 'voice': p.voice = !!d.on; updateRoster(); break;
     case 'bye': try { p.conn.close(); } catch (e) {} dropPeer(pid, true); break; // left on purpose: tank and slot go away now, not held
     case 'team': { const s = G.slots[d.slot]; if (s && s.dev.startsWith('r:' + pid + ':')) switchTeam(d.slot); break; }
+    case 'got': {
+      // a player on another device earned an achievement: announce it on this screen too
+      const a = ACH.find(x => x[0] === d.id), sl = G.slots.findIndex(s => s && s.dev.startsWith('r:' + pid + ':'));
+      if (a) achToast(`🏆 ${sl >= 0 ? 'P' + (sl + 1) : cleanName(p.name)} earned: ${a[1]}`, a[2]);
+      break;
+    }
     case 'pick': if (Object.keys(p.input).length && G.slots.some(s => s && s.dev.startsWith('r:' + pid + ':'))) chooseSkill(d.i | 0); break;
   }
 }
@@ -3946,12 +3988,19 @@ function cheatSummary() {
   const on = [CHEAT.all && 'all tanks', CHEAT.god && 'god mode', CHEAT.level > 1 && 'start at level ' + CHEAT.level, CHEAT.lives && CHEAT.lives + ' lives'].filter(Boolean);
   $('#cheat-active').textContent = on.length ? 'Active: ' + on.join(', ') : 'No cheats active';
 }
+function achProgress(id) {
+  const real = KILL_TANKS.filter(k => (KILLS[k] || 0) >= KILL_NEED).length;
+  const need = { first: ['kills', 1], k25: ['kills', 25], k100: ['kills', 100], k1000: ['kills', 1000], lvl10: ['level', 10], lvl25: ['level', 25], lvl50: ['level', 50], unlock1: ['tanks', 1], unlock10: ['tanks', 10], unlock20: ['tanks', 20] }[id];
+  if (!need || ACHS[id]) return '';
+  const have = need[0] === 'kills' ? BEST.kills : need[0] === 'level' ? BEST.level : real;
+  return ` <em class="prog">${need[0] === 'level' ? 'best: level ' + have : Math.min(have, need[1]) + ' / ' + need[1]}</em>`;
+}
 function achHTML() {
-  return ACH.map(([id, n, d]) => `<li class="${ACHS[id] ? 'got' : ''}"><span class="ic">${ACHS[id] ? '🏆' : '🔒'}</span><b>${n}</b><span>${d}</span></li>`).join('')
+  return ACH.map(([id, n, d]) => `<li class="${ACHS[id] ? 'got' : ''}"><span class="ic">${ACHS[id] ? '🏆' : '🔒'}</span><b>${n}</b><span>${d}${achProgress(id)}</span></li>`).join('')
     + `<li class="${achAll() ? 'got' : ''}" style="border-style:dashed"><span class="ic">${achAll() ? '⭐' : '❔'}</span><b>${achAll() ? 'Omega unlocked!' : 'Secret tank'}</b><span>${achAll() ? CHASSIS.omg.desc : 'Earn every achievement to unlock a secret, very strong tank.'}</span></li>`;
 }
 function openAch() {
-  $('#ach-sum').textContent = `${achCount()} of ${ACH.length} earned on this device.${cheatsOn() ? ' Achievements can\'t be earned while cheats are on.' : ''}`;
+  $('#ach-sum').textContent = `${achCount()} of ${ACH.length} earned on this device.${cheatsOn() ? ' Achievements can\'t be earned while god mode, a starting level or extra lives are on.' : ''}`;
   $('#ach-list').innerHTML = achHTML(); $('#ach').hidden = false;
 }
 $('#ach-close').addEventListener('click', () => { $('#ach').hidden = true; });
@@ -4217,6 +4266,34 @@ function drawEmblem(c, e, dark) {
   }
   c.restore();
 }
+// Fishing rod, in the turret's frame: cork handle, spinning reel, blank with line guides and a tip that bends.
+// ROD_TIP is where the line leaves the rod.
+const ROD_TIP = [40, -11];
+function drawRod(c, cast, rc = 0) {
+  c.save(); c.translate(-rc, 0); c.lineCap = 'round';
+  const bend = cast ? 3 : 1.2, [tx, ty] = ROD_TIP;
+  c.strokeStyle = '#1f2937'; c.lineWidth = 3.4; c.beginPath(); c.moveTo(-6, 6); c.lineTo(10, 1.5); c.stroke(); // butt
+  c.strokeStyle = '#c8a26b'; c.lineWidth = 4.2; c.beginPath(); c.moveTo(-5, 5.7); c.lineTo(5, 2.9); c.stroke(); // cork grip
+  c.strokeStyle = '#334155'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(10, 1.5); c.quadraticCurveTo(28, -4 - bend, tx, ty + bend); c.stroke(); // blank
+  c.strokeStyle = '#ef4444'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(35, -8.4); c.quadraticCurveTo(38, -9.6, tx, ty + bend); c.stroke(); // red tip
+  c.strokeStyle = '#d1d5db'; c.lineWidth = .9; for (const [gx, gy] of [[17, -.6], [25, -3.8], [33, -7.2]]) { c.beginPath(); c.arc(gx, gy - 1.3, 1.2, 0, TAU); c.stroke(); } // guides
+  c.fillStyle = '#9ca3af'; c.strokeStyle = '#374151'; c.lineWidth = 1; c.beginPath(); c.arc(6, 6.5, 3.4, 0, TAU); c.fill(); c.stroke(); // reel
+  c.strokeStyle = '#374151'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(6, 6.5); c.lineTo(6 + 3.5, 9.5); c.stroke(); c.fillStyle = '#111827'; c.beginPath(); c.arc(9.8, 9.8, 1.1, 0, TAU); c.fill(); // reel handle
+  if (!cast) {
+    // the line hangs from the tip with a red and white bobber
+    c.strokeStyle = 'rgba(240,240,240,.9)'; c.lineWidth = .8; c.beginPath(); c.moveTo(tx, ty + bend); c.quadraticCurveTo(tx + 3, ty + 4, tx + 2, ty + 8); c.stroke();
+    c.fillStyle = '#f8fafc'; c.beginPath(); c.arc(tx + 2, ty + 10, 2.4, 0, TAU); c.fill(); c.fillStyle = '#ef4444'; c.beginPath(); c.arc(tx + 2, ty + 10, 2.4, Math.PI, TAU); c.fill();
+  }
+  c.restore();
+}
+// Where the rod tip is on the map, for drawing the line
+function rodTip(t) { const sc = (t.r || R) / R, a = t.turret, [x, y] = ROD_TIP; return [t.x + (Math.cos(a) * x - Math.sin(a) * y) * sc, t.y + (Math.sin(a) * x + Math.cos(a) * y) * sc]; }
+function drawLine(t) {
+  const c = ctx, [sx, sy] = rodTip(t), reeling = G.tanks.some(o => o.alive && o.pullBy === t && o.pullT > 0 && Math.hypot(o.x - t.gx, o.y - t.gy) < 30);
+  const mx = (sx + t.gx) / 2, my = (sy + t.gy) / 2 + (reeling ? 0 : Math.min(40, Math.hypot(t.gx - sx, t.gy - sy) * .08)); // slack while it flies, tight while reeling
+  c.save(); c.strokeStyle = 'rgba(245,245,245,.95)'; c.lineWidth = 1.4; c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 2;
+  c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(mx, my, t.gx, t.gy); c.stroke(); c.restore();
+}
 function drawEnemyTank(t, alpha, mul = 1) { drawStyledTank(t, t.spec, t.spec.color, t.spec.ghost ? '#9aa6ad' : 'rgba(20,14,8,.85)', alpha, mul); }
 function drawStyledTank(t, S, color, dark, alpha, mul = 1) {
   const sc = (t.r || R) / R * mul, c = ctx;
@@ -4232,7 +4309,7 @@ function drawStyledTank(t, S, color, dark, alpha, mul = 1) {
     }
     c.restore();
   }
-  drawTank(tt, t.hit > 0 && t.maxhp && !t.boss ? '#fff1d6' : color, dark, alpha, sc, { noGun: S.ram, mortar: S.mortar, fish: S.fish, skin: t.boss ? null : skinOf(S) });
+  drawTank(tt, t.hit > 0 && t.maxhp && !t.boss ? '#fff1d6' : color, dark, alpha, sc, { noGun: S.ram, mortar: S.mortar, fish: S.fish, cast: S.fish && !!t.gx, skin: t.boss ? null : skinOf(S) });
   if (t.maxhp && !t.boss) {
     // Heavy: health pips
     for (let k = 0; k < t.maxhp; k++) { c.fillStyle = k < t.hp ? '#e5484d' : 'rgba(23,20,15,.6)'; c.beginPath(); c.arc(t.x + (k - (t.maxhp - 1) / 2) * 8, t.y - (t.r || R) - 9, 3, 0, TAU); c.fill(); }
@@ -4287,17 +4364,16 @@ function drawTank(t, color, dark, alpha, scale = 1, opt = {}) {
   const rc = (t.recoil || 0) * 4;
   if (opt.mortar) { c.fillStyle = dark; rrect(c, 1 - rc, -5.5, 14, 11, 3); c.fill(); c.fillStyle = '#1d1a16'; c.beginPath(); c.arc(14 - rc, 0, 4, 0, TAU); c.fill(); }
   else if (opt.fish) {
-    // Fisherman: a thin rod and two spikes on the front
+    // Fisherman: two spikes on the front and a real fishing rod
     c.fillStyle = '#d9dde2'; c.strokeStyle = '#3b3f45'; c.lineWidth = 1.2;
     for (const sy of [-7, 7]) { c.beginPath(); c.moveTo(13, sy - 3.5); c.lineTo(25, sy); c.lineTo(13, sy + 3.5); c.closePath(); c.fill(); c.stroke(); }
-    c.strokeStyle = '#6b4a2b'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(2 - rc, 0); c.lineTo(22 - rc, 0); c.stroke();
-    c.fillStyle = '#e5e7eb'; c.beginPath(); c.arc(21 - rc, 0, 1.8, 0, TAU); c.fill();
   }
   else if (!opt.noGun) { if (sk2) drawBarrel(c, sk2.b, rc, dark); else { c.fillStyle = dark; rrect(c, 2 - rc, -3.5, 21, 7, 2); c.fill(); c.fillStyle = '#1d1a16'; c.fillRect(19 - rc, -3.5, 4, 7); } }
   c.fillStyle = color; c.beginPath(); c.arc(0, 0, 8.5, 0, TAU); c.fill();
   c.strokeStyle = sk2 && sk2.elite ? '#f2b90f' : dark; c.lineWidth = sk2 && sk2.elite ? 2 : 1.6; c.stroke();
   c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.arc(-2, -2.5, 3, 0, TAU); c.fill();
   if (sk2) drawEmblem(c, sk2.e, dark);
+  if (opt.fish) drawRod(c, opt.cast, rc); // the rod sits on top of the turret
   c.restore();
 }
 function aimPath(t, bounces = 1, maxLen = 260) {
@@ -4403,14 +4479,15 @@ function render() {
         c.beginPath(); c.arc(t.bx, t.by, 16, 0, TAU); c.stroke(); c.globalAlpha = .25; c.fillStyle = col; c.beginPath(); c.arc(t.bx, t.by, 13, 0, TAU); c.fill(); c.restore();
       }
       if (t.empT > 0) { c.save(); c.strokeStyle = '#fde047'; c.lineWidth = 2; c.globalAlpha = .6 + .4 * Math.sin(G.time * 40); c.beginPath(); for (let k = 0; k <= 12; k++) { const a = k / 12 * TAU, rr = 21 + (k % 2 ? 4 : -2); c.lineTo(t.x + Math.cos(a) * rr, t.y + Math.sin(a) * rr); } c.stroke(); c.restore(); }
-      if (t.gx) { c.save(); c.strokeStyle = '#e5e7eb'; c.globalAlpha = .9; c.lineWidth = 1.5; c.beginPath(); c.moveTo(t.x + Math.cos(t.turret) * 22, t.y + Math.sin(t.turret) * 22); c.lineTo(t.gx, t.gy); c.stroke(); c.restore(); } // Fisherman's line
+      if (t.gx) drawLine(t); // Fisherman's line
       if (t.bub > 0) { c.save(); c.strokeStyle = '#7fd6ff'; c.globalAlpha = .6; c.lineWidth = 2; c.beginPath(); c.arc(t.x, t.y, 24, 0, TAU); c.stroke(); c.globalAlpha = .1; c.fillStyle = '#7fd6ff'; c.fill(); c.restore(); }
       const hk = G.mode === 'br' && G.br && G.br.hack && G.br.hack[t.slot];
       if (hk && !t.ally) { c.save(); c.strokeStyle = '#4ade80'; c.lineWidth = 2.5; c.setLineDash([5, 4]); c.lineDashOffset = -G.time * 30; c.beginPath(); c.arc(t.x, t.y, (t.r || R) + 9, 0, TAU); c.stroke(); c.restore(); label(t.x, t.y + 34, `HACKED BY P${hk.by + 1} · ${Math.ceil(hk.t)}`, '#4ade80', .8); }
       if (inTeam()) { c.save(); c.strokeStyle = TEAMS[teamOf(t.slot)][1]; c.lineWidth = 3; c.globalAlpha = .85; c.beginPath(); c.arc(t.x, t.y, (t.r || R) + 7, 0, TAU); c.stroke(); c.restore(); } // team ring
       drawStyledTank(t, chassisOf(t), col, slotDark(t.slot), chassisOf(t).stealth ? (G.time - (t.lastShot ?? -9) > 2 || NET.mode === 'client' ? .45 : .85) : 1);
     } else {
-      if (t.gx) { c.save(); c.strokeStyle = '#3f3a33'; c.lineWidth = 3; c.setLineDash([5, 3]); c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.gx, t.gy); c.stroke(); c.restore(); } // Grappler chain
+      if (t.gx && t.spec && t.spec.fish) drawLine(t); // enemy Fisherman's line
+      else if (t.gx) { c.save(); c.strokeStyle = '#3f3a33'; c.lineWidth = 3; c.setLineDash([5, 3]); c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.gx, t.gy); c.stroke(); c.restore(); } // Grappler chain
       if (t.hacked) { c.save(); c.strokeStyle = '#4ade80'; c.lineWidth = 2.5; c.setLineDash([5, 4]); c.lineDashOffset = -G.time * 30; c.beginPath(); c.arc(t.x, t.y, (t.r || R) + 8, 0, TAU); c.stroke(); c.restore(); }
       if (t.bx) {
         // Blinker: shimmer where it's about to appear (Rewind: where it will jump back to)
@@ -4452,6 +4529,12 @@ function render() {
     if (b.kind === 'emp') { c.save(); c.translate(b.x, b.y); c.fillStyle = '#1e3a8a'; c.beginPath(); c.arc(0, 0, 5, 0, TAU); c.fill(); c.strokeStyle = '#fde047'; c.lineWidth = 1.6; c.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + G.time * 12; c.moveTo(Math.cos(a) * 4, Math.sin(a) * 4); c.lineTo(Math.cos(a) * 8, Math.sin(a) * 8); } c.stroke(); c.restore(); continue; }
     if (b.kind === 'goo') { c.fillStyle = '#4ade80'; c.beginPath(); c.arc(b.x, b.y, 6, 0, TAU); c.fill(); c.fillStyle = '#dcfce7'; c.beginPath(); c.arc(b.x - 2, b.y - 2, 2, 0, TAU); c.fill(); continue; }
     if (b.kind === 'sticky') { const stuck = !b.speed, on = stuck && Math.sin(G.time * 24) > 0; c.fillStyle = '#2b2620'; c.beginPath(); c.arc(b.x, b.y, 6, 0, TAU); c.fill(); c.fillStyle = on ? '#ff3b2f' : '#fb923c'; c.beginPath(); c.arc(b.x, b.y, 3.4, 0, TAU); c.fill(); if (stuck) { c.strokeStyle = '#fb923c'; c.lineWidth = 1.5; c.beginPath(); c.arc(b.x, b.y, 9 + 3 * Math.sin(G.time * 12), 0, TAU); c.stroke(); } continue; }
+    if (b.kind === 'hook' && (b.wpn === 'fish' || b.slot >= 0 || (b.owner && b.owner.spec && b.owner.spec.fish))) {
+      c.save(); c.translate(b.x, b.y); c.rotate(Math.atan2(b.dy, b.dx)); c.lineCap = 'round';
+      c.strokeStyle = '#e5e7eb'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-6, 0); c.lineTo(3, 0); c.arc(3, 3.5, 3.5, -Math.PI / 2, Math.PI * .75); c.stroke();
+      c.lineWidth = 1.6; c.beginPath(); c.moveTo(.6, 6); c.lineTo(-1.2, 3.4); c.stroke();
+      c.fillStyle = '#ef4444'; c.beginPath(); c.arc(-6, 0, 1.8, 0, TAU); c.fill(); c.restore(); continue;
+    }
     if (b.kind === 'hook') { c.save(); c.translate(b.x, b.y); c.rotate(Math.atan2(b.dy, b.dx)); c.strokeStyle = '#d1d5db'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-4, 0); c.lineTo(5, 0); c.moveTo(5, 0); c.lineTo(0, -5); c.moveTo(5, 0); c.lineTo(0, 5); c.stroke(); c.restore(); continue; }
     if (b.kind === 'hack') { c.save(); c.translate(b.x, b.y); c.rotate(G.time * 8); c.fillStyle = '#4ade80'; c.strokeStyle = '#14532d'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(0, -6); c.lineTo(5, 0); c.lineTo(0, 6); c.lineTo(-5, 0); c.closePath(); c.fill(); c.stroke(); c.restore(); continue; }
     if (b.kind === 'saw' || b.kind === 'boomer') {
@@ -5299,7 +5382,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 addEventListener('beforeunload', () => { try { if (NET.peer) NET.peer.destroy(); } catch (e) {} });
-if (location.hash === '#debug') window.RR_DEBUG = { slotChassis, pvpBanned, NET, playStream, routeVoice, CAM, G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS, CHASSIS, ETYPES, SKINS, R, drawStyledTank, setCtx: c => { const o = ctx; ctx = c; return o; } };
+if (location.hash === '#debug') window.RR_DEBUG = { slotChassis, pvpBanned, NET, playStream, routeVoice, CAM, G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS, CHASSIS, ETYPES, SKINS, R, drawStyledTank, drawLine, setCtx: c => { const o = ctx; ctx = c; return o; } };
 resize(); renderNet();
 if (DEMO.on) startDemo(); else { let again = null; try { again = sessionStorage.getItem('rr-pad'); } catch (e) {}
   const m = /^#pad=([A-Za-z0-9]{5})$/.exec(location.hash); if (m) startPadMode(m[1]); else if (again) startPadMode(again); else { const last = store.get('rr-last-room', ''); if (typeof last === 'string' && /^[A-Z0-9]{5}$/.test(last)) codeIn.value = last; } }
