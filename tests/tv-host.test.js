@@ -5,8 +5,10 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const PORT = 8830 + Math.floor(Math.random() * 100);
 const turnApi = require(path.join(root, 'api', 'turn.js'));
+const accountApi = require(path.join(root, 'api', 'account.js'));
 const srv = http.createServer((q, r) => {
   if (q.url.split('?')[0] === '/api/turn') return turnApi(q, r); // the real function, as Vercel runs it (no relay keys set here)
+  if (q.url.split('?')[0] === '/api/account') return accountApi(q, r); // no database here: accounts are off, as on a site without one
   const f = path.join(root, q.url === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0].split('#')[0]));
   if (!f.startsWith(root)) { r.statusCode = 403; return r.end(); }
   fs.readFile(f, (e, d) => { if (e) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', f.endsWith('.js') ? 'text/javascript' : 'text/html'); r.end(d); });

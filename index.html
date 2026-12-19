@@ -63,6 +63,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #overlay button{pointer-events:auto}
 #ach{position:fixed;inset:0;background:rgba(10,8,6,.72);display:grid;place-items:center;z-index:20;padding:16px}
 #ach[hidden]{display:none}
+#acct{position:fixed;inset:0;background:rgba(10,8,6,.72);display:grid;place-items:center;z-index:21;padding:16px}
+#acct[hidden],#invite[hidden]{display:none}
+#acct .net-card{max-height:calc(100vh - 40px);overflow-y:auto;touch-action:pan-y;width:min(460px,100%)}
+#acct input{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:inherit}
+#acct .flist{list-style:none;margin:6px 0 12px;padding:0;display:grid;gap:6px}
+#acct .flist li{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
+#acct .flist li b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:pre}
+#acct .flist button{min-height:34px;padding:0 12px}
+#acct .cnt{float:right;font-size:12px;color:var(--muted)}
+#acct-st[data-bad="1"]{color:#f87171}#acct-st[data-good="1"]{color:#4ade80}
+#invite{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:99998;background:#1f1a14;color:#fff7e0;border:2px solid #4ade80;border-radius:12px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:calc(100vw - 32px);text-align:center}
+#invite .btnrow{justify-content:center;margin-top:8px}
 #achtoast{position:fixed;left:50%;top:12px;transform:translate(-50%,-140%);z-index:99999;background:#1f1a14;color:#fff7e0;border:2px solid #f2b90f;border-radius:12px;padding:10px 18px;box-shadow:0 6px 24px rgba(0,0,0,.45);transition:transform .35s ease;pointer-events:none;text-align:center;max-width:calc(100vw - 32px);font-family:inherit}
 #achtoast.on{transform:translate(-50%,0)}
 #achtoast b{display:block;font-size:17px;color:#f2b90f}
@@ -303,7 +315,7 @@ body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user
   <header id="hud">
     <div class="hgroup"><span class="lbl">Level</span><b id="h-stage">–</b><span id="h-name"></span><span id="h-room"></span></div>
     <div class="hgroup"><span class="lbl">Enemies</span><b id="h-enemies">–</b><span class="lbl">Lives</span><b id="h-lives">–</b><span class="lbl" id="h-ff">Friendly fire off</span></div>
-    <div class="hgroup net"><button id="net-btn" class="hbtn" type="button">Play online</button><button id="voice-btn" class="hbtn" type="button" hidden>Voice off</button><button id="music-btn" class="hbtn" type="button">Music on</button><button id="fs-btn" class="hbtn" type="button" hidden>Full screen</button><button id="leave-btn" class="hbtn leave" type="button" hidden>Leave room</button></div>
+    <div class="hgroup net"><button id="acct-btn" class="hbtn" type="button">👥 Friends</button><button id="net-btn" class="hbtn" type="button">Play online</button><button id="voice-btn" class="hbtn" type="button" hidden>Voice off</button><button id="music-btn" class="hbtn" type="button">Music on</button><button id="fs-btn" class="hbtn" type="button" hidden>Full screen</button><button id="leave-btn" class="hbtn leave" type="button" hidden>Leave room</button></div>
     <div class="hud-slots">
       <div class="chip" data-state="empty" style="--c:var(--p1)"><i></i><b>P1</b><span>–</span></div>
       <div class="chip" data-state="empty" style="--c:var(--p2)"><i></i><b>P2</b><span>–</span></div>
@@ -334,7 +346,7 @@ body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user
 <div id="net" hidden>
   <div class="net-card" role="dialog" aria-modal="true" aria-labelledby="net-title">
     <h3 id="net-title">Play online</h3>
-    <label class="field">Your name<input id="net-name" maxlength="16" autocomplete="nickname"></label>
+    <label class="field">Your name<input id="net-name" maxlength="20" autocomplete="nickname"></label>
     <div id="net-offline" style="display:flex;flex-direction:column;gap:12px">
       <button id="net-host" class="pbtn" type="button">Host &amp; play</button>
       <button id="net-host-tv" class="pbtn" type="button">Host as display only (TV)</button>
@@ -356,6 +368,18 @@ body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user
     <p class="note" id="net-relay"></p>
     <div class="btnrow"><button id="net-leave" class="pbtn ghost" type="button" hidden>Leave room</button><button id="net-close" class="pbtn ghost" type="button">Close</button></div>
   </div>
+</div>
+<div id="acct" hidden>
+  <div class="net-card" role="dialog" aria-modal="true" aria-labelledby="acct-title">
+    <h3 id="acct-title">Your account</h3>
+    <div id="acct-body"></div>
+    <p class="note" id="acct-st" aria-live="polite"></p>
+    <div class="btnrow"><button id="acct-close" class="pbtn ghost" type="button">Close</button></div>
+  </div>
+</div>
+<div id="invite" hidden role="alertdialog" aria-live="assertive">
+  <div><b id="inv-from"></b> invited you to play in their room <span id="inv-code"></span>.</div>
+  <div class="btnrow"><button id="inv-yes" class="pbtn" type="button">Accept</button><button id="inv-no" class="pbtn ghost" type="button">Decline</button></div>
 </div>
 <div id="ach" hidden>
   <div class="net-card" role="dialog" aria-modal="true" aria-labelledby="ach-title">
@@ -1218,6 +1242,7 @@ const typing = e => { const t = e.target; return !!t && (t.tagName === 'INPUT' |
 addEventListener('keydown', e => {
   if (!netEl.hidden) { if (e.code === 'Escape') closeNet(); return; }
   if (!cheatEl.hidden) { if (e.code === 'Escape') closeCheat(); return; }
+  if (!document.getElementById('acct').hidden) { if (e.code === 'Escape') closeAcct(); return; }
   if (typing(e)) return;
   if (G.state === 'paused' && rpsKey(e)) return;
   if (PREVENT.has(e.code)) e.preventDefault();
@@ -3665,7 +3690,7 @@ async function loadIce() {
 const peerOpts = () => ({ config: { iceServers: [...STUN, ...ICE.servers] } });
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const genCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
-const cleanName = n => String(n || '').replace(/[<>&"'`]/g, '').trim().slice(0, 16) || 'Player';
+const cleanName = n => [...String(n || '').replace(/[<>&"'`]/g, '').trim()].slice(0, 20).join('') || 'Player';
 function netErr(e) {
   const t = e && e.type;
   if (t === 'browser-incompatible') return 'This browser does not support online play. Try Chrome, Edge or Firefox.';
@@ -4980,7 +5005,7 @@ function overlayHTML() {
       const tvLine = TOUCH.on && NET.mode === 'off' ? `<div class="note">Want the game on a TV? Open this site in the TV's browser (or on a computer plugged into the TV), click <b>Play online</b> → <b>Host as display only (TV)</b>, then scan the QR code with this phone to use it as a controller. An iPad can also host and be mirrored to an Apple TV.</div>` : '';
       return `<div class="panel title"><h1 data-act="title">Tank <span>Team</span></h1>
         ${padLast}
-        ${NET.mode === 'host' ? `<div class="qr">${qrImg(NET.code)}<span class="note">Phones can be controllers: scan this code with a phone camera, then press A on the phone to join.</span></div>` : `<p class="sub">Endless co-op tank combat for up to four players. Shells bounce off walls, mines clear crates, and a destroyed tank sits out until the next level. After every level the slot machines pick the next wave, and solo players pick a skill every 3 levels. A boss arrives every 10 levels.</p>`}
+        ${NET.mode === 'host' ? `<div class="qr">${qrImg(NET.code)}<span class="note">Phones can be controllers: scan this code with a phone camera, then press A on the phone to join.</span></div>` : `<p class="sub">Endless co-op tank combat for up to four players on one computer, eight online, and up to thirty in Battle Royale. Shells bounce off walls, mines clear crates, and a destroyed tank sits out until the next level. After every level the slot machines pick the next wave, and solo players pick a skill every 3 levels. A boss arrives every 10 levels.</p>`}
         <div class="slots">${shownSlots().map(slotCard).join('')}</div>
         <div class="row">${modeChips()}<span class="note">${NET.mode === 'client' ? '' : '<span class="k">X</span> or ⓧ switches mode · '}${modeBlurb()}${inTeam() ? ` · ${BY} <span class="k">F</span> switches your team` : ''}</span></div>${brSizeHTML()}
         <div class="row"><span>${ffTxt} ${skillsBtn()}${inPvp() ? ` <span class="note">(${inTeam() ? 'on: you and your teammates can hit each other' : 'on: your own shells can hit you'})</span>` : ''}</span><span class="note">D-pad ◀ ▶ color, ▲ ▼ trail, <span class="k">LB</span> <span class="k">RB</span> or <span class="k">Z</span> <span class="k">C</span> tank.</span></div>
@@ -5498,6 +5523,140 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 addEventListener('beforeunload', () => { try { if (NET.peer) NET.peer.destroy(); } catch (e) {} });
+// ---------- accounts, friends and room invites (server: api/account.js) ----------
+const ACCT_KEY = (() => { try { return sessionStorage.getItem('rr-acct-key') || 'rr-account'; } catch (e) { return 'rr-account'; } })();
+let ACCT = store.get(ACCT_KEY, null); // { name, token } once you've picked a username on this device
+const ACC = { friends: [], off: false, seen: new Set(), queue: [], results: [], checkT: 0, searchT: 0, nameOk: false };
+const acctEl = $('#acct'), acctBody = $('#acct-body'), acctSt = $('#acct-st');
+async function accountApi(a, body = {}) {
+  try {
+    const r = await fetch('/api/account?a=' + a, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ a }, ACCT ? { user: ACCT.name, token: ACCT.token } : {}, body)) });
+    if (r.status === 404) { ACC.off = true; return { ok: false, notSetUp: true, reason: 'Accounts aren\'t available on this website.' }; }
+    const d = await r.json().catch(() => ({ ok: false, reason: 'No answer from the account server.' }));
+    if (d.notSetUp) ACC.off = true;
+    if (d.signedOut) { ACCT = null; store.set(ACCT_KEY, null); }
+    return d;
+  } catch (e) { return { ok: false, reason: 'Could not reach the account server. Check your internet connection.' }; }
+}
+function acctStatus(msg, kind) { acctSt.textContent = msg || ''; acctSt.dataset.bad = kind === 'bad' ? '1' : '0'; acctSt.dataset.good = kind === 'good' ? '1' : '0'; }
+function useAccountName() {
+  if (!ACCT) return;
+  NET.name = cleanName(ACCT.name); nameIn.value = NET.name; store.set('rr-name', NET.name);
+  if (NET.mode === 'client') send({ t: 'hello', name: NET.name, tok: tabToken() }); else if (NET.mode === 'host') updateRoster();
+}
+const friendRow = n => {
+  const hosting = NET.mode === 'host' && NET.code;
+  return `<li><b>${esc(n)}</b><button type="button" class="pbtn" data-a="invite" data-n="${esc(n)}"${hosting ? '' : ' disabled title="Make an online room first"'}>Invite</button><button type="button" class="pbtn ghost" data-a="remove" data-n="${esc(n)}" aria-label="Remove ${esc(n)}">✕</button></li>`;
+};
+function renderAcct() {
+  if (ACC.off) { acctBody.innerHTML = `<p>Accounts aren't switched on for this website yet, so usernames and friends can't be saved. You can still play, and play online with a room code.</p>`; return; }
+  if (!ACCT) {
+    acctBody.innerHTML = `<p>Pick a username. Nobody else can have the same one. It can be up to 20 characters (spaces and symbols count).</p>
+      <label for="acct-name">Username <span class="cnt" id="acct-cnt">0/20</span></label><input id="acct-name" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Your username">
+      <div class="btnrow"><button id="acct-make" class="pbtn" type="button" data-a="make" disabled>Create username</button><button class="pbtn ghost" type="button" data-a="later">Later</button></div>`;
+    return;
+  }
+  const hosting = NET.mode === 'host' && NET.code;
+  acctBody.innerHTML = `<p>You're <b>${esc(ACCT.name)}</b>.</p>
+    <label for="acct-q">Find a friend</label><input id="acct-q" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Type their username">
+    <ul class="flist" id="acct-res"></ul>
+    <h4 style="margin:10px 0 0">Friends (${ACC.friends.length})</h4>
+    <p class="note">${hosting ? `Your room is <b>${esc(NET.code)}</b>. Tap Invite to ask a friend to join.` : 'Make an online room (Play online → Host) to invite friends to it.'}</p>
+    <ul class="flist" id="acct-fr">${ACC.friends.length ? ACC.friends.map(friendRow).join('') : '<li class="note">No friends yet. Search for their username above.</li>'}</ul>`;
+  renderResults();
+}
+function renderResults() {
+  const el = $('#acct-res'); if (!el) return;
+  const fr = new Set(ACC.friends.map(n => n.toLowerCase()));
+  el.innerHTML = ACC.results.map(n => `<li><b>${esc(n)}</b>${fr.has(n.toLowerCase()) ? '<span class="note">✓ Friend</span>' : `<button type="button" class="pbtn" data-a="add" data-n="${esc(n)}">Add friend</button>`}</li>`).join('');
+}
+async function openAcct() {
+  acctEl.hidden = false; acctStatus(''); renderAcct();
+  if (ACCT) { const d = await accountApi('me'); if (d.ok) ACC.friends = d.friends; else if (!ACC.off) acctStatus(d.reason, 'bad'); renderAcct(); }
+  else if (!ACC.off) { await accountApi('search', { q: '' }); renderAcct(); }
+  const f = acctEl.querySelector('input'); if (f) setTimeout(() => f.focus(), 0);
+}
+function closeAcct() { acctEl.hidden = true; if (document.activeElement) document.activeElement.blur(); }
+$('#acct-btn').addEventListener('click', e => { e.currentTarget.blur(); openAcct(); });
+$('#acct-close').addEventListener('click', closeAcct);
+acctEl.addEventListener('click', e => { if (e.target === acctEl) closeAcct(); });
+acctEl.addEventListener('input', e => {
+  if (e.target.id === 'acct-name') {
+    const v = e.target.value; $('#acct-cnt').textContent = `${[...v].length}/20`; ACC.nameOk = false; $('#acct-make').disabled = true;
+    clearTimeout(ACC.checkT); if (!v.trim()) { acctStatus(''); return; }
+    acctStatus('Checking…');
+    ACC.checkT = setTimeout(async () => {
+      const d = await accountApi('check', { name: v });
+      if (e.target.value !== v) return;
+      if (d.ok && d.available) { ACC.nameOk = true; $('#acct-make').disabled = false; acctStatus('✓ That username is free.', 'good'); }
+      else acctStatus(d.reason || 'That username can\'t be used.', 'bad');
+    }, 350);
+  }
+  if (e.target.id === 'acct-q') {
+    const q = e.target.value; clearTimeout(ACC.searchT);
+    if (!q.trim()) { ACC.results = []; renderResults(); acctStatus(''); return; }
+    ACC.searchT = setTimeout(async () => {
+      const d = await accountApi('search', { q }); if (e.target.value !== q) return;
+      ACC.results = d.ok ? d.names : []; renderResults();
+      acctStatus(d.ok ? (d.names.length ? '' : 'Nobody has a username starting with that.') : d.reason, d.ok ? '' : 'bad');
+    }, 300);
+  }
+});
+acctEl.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'acct-name' && ACC.nameOk) $('#acct-make').click(); });
+acctEl.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const a = b.dataset.a, n = b.dataset.n;
+  if (a === 'later') { try { sessionStorage.setItem('rr-acct-later', '1'); } catch (er) {} closeAcct(); return; }
+  if (a === 'make') {
+    b.disabled = true; acctStatus('Creating your username…');
+    const d = await accountApi('register', { name: $('#acct-name').value });
+    if (!d.ok) { acctStatus(d.reason, 'bad'); b.disabled = false; return; }
+    ACCT = { name: d.name, token: d.token }; store.set(ACCT_KEY, ACCT); ACC.friends = []; useAccountName();
+    renderAcct(); acctStatus(`Welcome, ${d.name}! Now find your friends.`, 'good'); playSfx('legend'); return;
+  }
+  if (a === 'add') { const d = await accountApi('add', { friend: n }); if (d.ok) { ACC.friends = d.friends; renderAcct(); acctStatus(`${n} is on your friends list.`, 'good'); } else acctStatus(d.reason, 'bad'); return; }
+  if (a === 'remove') { const d = await accountApi('remove', { friend: n }); if (d.ok) { ACC.friends = d.friends; renderAcct(); acctStatus(`${n} was removed.`); } else acctStatus(d.reason, 'bad'); return; }
+  if (a === 'invite') {
+    if (!(NET.mode === 'host' && NET.code)) { acctStatus('Make an online room first.', 'bad'); return; }
+    const d = await accountApi('invite', { to: n, code: NET.code });
+    acctStatus(d.ok ? `Invite sent to ${n}. They have 10 minutes to accept.` : d.reason, d.ok ? 'good' : 'bad');
+  }
+});
+// Invites: checked every few seconds while you're signed in; one popup at a time
+const invEl = $('#invite');
+function showNextInvite() {
+  if (!invEl.hidden || !ACC.queue.length) return;
+  const inv = ACC.queue[0]; $('#inv-from').textContent = inv.from; $('#inv-code').textContent = inv.code; invEl.hidden = false; playSfx('join');
+}
+async function answerInvite(accept) {
+  const inv = ACC.queue.shift(); invEl.hidden = true; if (!inv) return;
+  const d = await accountApi('answer', { from: inv.from, accept });
+  if (accept) {
+    if (!d.ok || !d.code) { achToast('That invite has expired', 'Ask your friend to invite you again.'); }
+    else {
+      const go = () => { openNet(); joinRoom(d.code); };
+      if (NET.mode !== 'off') { leaveRoomNow(); setTimeout(go, 700); } else go();
+    }
+  }
+  setTimeout(showNextInvite, 300);
+}
+$('#inv-yes').addEventListener('click', () => answerInvite(true));
+$('#inv-no').addEventListener('click', () => answerInvite(false));
+async function pollInvites() {
+  if (!ACCT || ACC.off || document.visibilityState === 'hidden') return;
+  const d = await accountApi('invites'); if (!d.ok) return;
+  for (const inv of d.invites) { const k = inv.from + '|' + inv.code + '|' + inv.at; if (!ACC.seen.has(k)) { ACC.seen.add(k); if (!(NET.mode === 'client' && NET.code === inv.code)) ACC.queue.push(inv); } }
+  showNextInvite();
+}
+setInterval(pollInvites, 5000);
+// First visit: ask for a username (not on a phone that's being used as a controller)
+setTimeout(async () => {
+  if (ACCT) { useAccountName(); pollInvites(); return; }
+  let later = false; try { later = !!sessionStorage.getItem('rr-acct-later'); } catch (e) {}
+  if (later || PAD.mode || /#pad=/.test(location.hash)) return;
+  const d = await accountApi('search', { q: '' });
+  if (d.ok && !ACCT && acctEl.hidden) openAcct();
+}, 700);
 if (location.hash === '#debug') window.RR_DEBUG = { slotChassis, pvpBanned, NET, playStream, routeVoice, CAM, G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS, CHASSIS, ETYPES, SKINS, R, drawStyledTank, drawLine, setCtx: c => { const o = ctx; ctx = c; return o; } };
 resize(); renderNet();
 if (DEMO.on) startDemo(); else { let again = null; try { again = sessionStorage.getItem('rr-pad'); } catch (e) {}
