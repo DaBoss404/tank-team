@@ -67,8 +67,9 @@ const FAKE_PAD = () => { const mk = i => ({ index: i, id: 'Xbox Wireless Control
     const ok = await until(() => G(() => RR_DEBUG.G.state === 'vsround'), ms);
     await until(() => G(() => RR_DEBUG.G.state === 'play'), 8000); return ok; };
   await p.evaluate(() => { RR_DEBUG.G.vs.target = 9; }); // keep the match going through the weapon checks
-  check('Tesla lightning hits the other player', await special('hunt', `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })), 100);`, 3000));
-  check('Carrier drones shoot the other player', await special('car', `d.x = 450;`, 5000));
+  check('too-strong tanks play as Standard in Versus (Prism, Swarm, Carrier, Hacker, Pulse...)', await p.evaluate(() => { const G = RR_DEBUG.G, keep = G.slots[0].chassis; const r = ['vet', 'iron', 'car', 'hack', 'pls', 'rst'].every(k => { G.slots[0].chassis = k; return RR_DEBUG.slotChassis(0) === 'std'; }) && ['m', 'k', 'fsh', 'hnt'].every(k => { G.slots[0].chassis = k; return RR_DEBUG.slotChassis(0) === k; }); G.slots[0].chassis = keep; return r; }));
+  check('homing shells (Missile) chase the other player', await special('m', `a.turret = -0.6; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })), 100);`, 4000));
+  check('the Fisherman reels the other player into its spikes', await special('fsh', `d.x = 600; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })), 100);`, 4000));
   check('Hunter mines crawl to the other player', await special('hnt', `G.mines.push({ x: 360, y: 320, owner: a, team: 'p', slot: 0, type: null, t: 2, fuse: 9, alive: true, beep: 0, rad: 46, hunt: 60 }); a.mines = 1;`, 6000));
 
   // play it out: first to 3
@@ -134,11 +135,11 @@ const FAKE_PAD = () => { const mk = i => ({ index: i, id: 'Xbox Wireless Control
     const t0 = await tv.evaluate(() => [RR_DEBUG.G.teams ? RR_DEBUG.G.teams[0] : 0, RR_DEBUG.G.teams ? RR_DEBUG.G.teams[1] : 1]);
     await phones[1].click('#padcust [data-pc="team"][data-v="0"]');
     check('TV mode: a phone switches its own team', await until(() => tv.evaluate(() => RR_DEBUG.G.teams && RR_DEBUG.G.teams[1] === 0)), JSON.stringify(t0));
-    check('TV mode: Teams will not start with everyone on one team', await (async () => { await phones[1].click('#padcust [data-pc="start"]'); await wait(400); return tv.evaluate(() => RR_DEBUG.G.state === 'title' && /Both teams need/.test(document.querySelector('#overlay').textContent)); })());
+    check('TV mode: Teams will not start with everyone on one team', await (async () => { await tv.click('.lobby [data-act="start"]'); await wait(400); return tv.evaluate(() => RR_DEBUG.G.state === 'title' && /Both teams need/.test(document.querySelector('#overlay').textContent)); })());
     await phones[1].click('#padcust [data-pc="team"][data-v="1"]'); await wait(300);
     await tv.click('.lobby [data-act="mode"][data-m="vs"]'); await wait(300);
-    await phones[1].click('#padcust [data-pc="start"]');
-    check('TV mode: Versus match starts from a phone', await until(() => tv.evaluate(() => RR_DEBUG.G.vs && ['intro', 'play'].includes(RR_DEBUG.G.state)), 4000));
+    await tv.click('.lobby [data-act="start"]');
+    check('TV mode: Versus match starts from the TV', await until(() => tv.evaluate(() => RR_DEBUG.G.vs && ['intro', 'play'].includes(RR_DEBUG.G.state)), 4000));
     check('TV mode: phones show the round', await until(() => phones[0].evaluate(() => /Versus round 1/.test(document.querySelector('#pad-msg').textContent)), 6000));
     await c2.close();
   }

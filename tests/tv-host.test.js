@@ -169,8 +169,8 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
     check('TV UNLOCKALL: phone can pick the Blinker', (await tv2.evaluate(() => RR_DEBUG.G.slots[0].chassis)) === 'j');
     await xp.click('#padcust .sw[data-v="3"]'); await wait(400);
     check('Xbox controller: garage color pick changes the controller\'s player', (await tv2.evaluate(() => RR_DEBUG.G.slots[0].color)) === 3);
-    await xp.click('#padcust [data-pc="start"]');
-    check('Xbox controller: garage Start begins the game', await until(async () => ['intro', 'play'].includes(await tv2.evaluate(() => RR_DEBUG.G.state)), 4000));
+    await tv2.click('.lobby [data-act="start"]');
+    check('Xbox controller: the TV starts the game', await until(async () => ['intro', 'play'].includes(await tv2.evaluate(() => RR_DEBUG.G.state)), 4000));
     check('Xbox controller: no second player added from the same phone', (await tv2.evaluate(() => RR_DEBUG.G.slots.filter(Boolean).length)) === 1);
     await until(async () => (await tv2.evaluate(() => RR_DEBUG.G.state)) === 'play', 6000);
     const ui = await xp.evaluate(() => ({ title: document.querySelector('#pad-title').textContent, msg: document.querySelector('#pad-msg').textContent, sticks: getComputedStyle(document.querySelector('#touch')).display }));
@@ -281,9 +281,12 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
   await P1.screenshot({ path: path.join(__dirname, 'out-phone-garage-portrait.png') });
   await P1.setViewportSize({ width: 844, height: 390 });
 
-  // remote start, independent controls
-  await phones[0].click('#padcust [data-pc="start"]');
-  check('remote start from a phone', await until(async () => ['intro', 'play'].includes(await state(tv))));
+  // only the host starts: phones have no start button, ☰ on a phone does nothing on the title screen; the TV starts it
+  check('phones have no start button (the host starts)', await phones[0].evaluate(() => !document.querySelector('#padcust [data-pc="start"]') && /host starts the game/.test(document.querySelector('#padcust').textContent)));
+  await tap(phones[0], '#t-start'); await wait(400);
+  check('☰ on a phone does not start the game', (await state(tv)) === 'title');
+  await tv.click('.lobby [data-act="start"]');
+  check('the TV starts the game', await until(async () => ['intro', 'play'].includes(await state(tv))));
   await until(async () => (await state(tv)) === 'play', 6000);
   await G(tv, () => { RR_DEBUG.G.tanks.forEach(t => { if (t.team === 'p') t.shield = 999; if (t.team === 'e') t.cool = 999; }); });
   const pos = () => G(tv, () => [0, 1, 2, 3].map(i => { const t = RR_DEBUG.G.tanks.find(t => t.team === 'p' && t.slot === i && !t.ally); return t ? [Math.round(t.x), Math.round(t.y)] : null; }));
@@ -381,15 +384,15 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
   sl = await slots(tv);
   check('duplicate connection from the same phone replaces the old one (still 4 players, P4 kept)', sl.filter(Boolean).length === 4 && (sl[3] || '').startsWith('r:' + dup + ':'), JSON.stringify(sl));
 
-  // restart after game over, all from phones
-  await phones[0].click('#padcust [data-pc="start"]');
+  // restart after game over
+  await tv.click('.lobby [data-act="start"]');
   await until(async () => (await state(tv)) === 'play', 6000);
   await G(tv, () => { const G = RR_DEBUG.G; G.lives = 1; G.tanks.forEach(t => { if (t.team === 'p') { t.shield = 0; t.alive = false; } }); });
   check('game over reached', await until(async () => (await state(tv)) === 'gameover', 6000));
   await tap(phones[3], '#t-a');
   check('remote return to lobby after game over', await until(async () => (await state(tv)) === 'title'));
-  await phones[0].click('#padcust [data-pc="start"]');
-  check('remote restart', await until(async () => ['intro', 'play'].includes(await state(tv))));
+  await tv.click('.lobby [data-act="start"]');
+  check('restart from the TV', await until(async () => ['intro', 'play'].includes(await state(tv))));
 
   // manual room code entry on a phone
   const manual = watch(await ctx.newPage(), 'manual'); await manual.setViewportSize({ width: 844, height: 390 });

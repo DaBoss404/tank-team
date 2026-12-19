@@ -60,6 +60,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #wrap{flex:1;min-height:0;display:grid;place-items:center}
 #frame{position:relative;container-type:size;box-shadow:0 0 0 1px #000,0 18px 50px rgba(0,0,0,.55);border-radius:6px;overflow:hidden;background:#e2d3b2}
 #cv{display:block;width:100%;height:100%;cursor:crosshair}
+#overlay button{pointer-events:auto}
 #overlay{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:clamp(10px,1.6cqw,17px)}
 #legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 22px;font-size:12px;color:var(--muted)}
 #legend > div{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:center}
@@ -418,11 +419,12 @@ const ETYPES = {
   smk:  { name: 'Smoke',     color: '#71717a', speed: 50, bs: 200, bounces: 1, max: 1, cd: 2.4, turn: 2.2, aimEvery: .4, smart: true, smoke: 7, pref: 260, miss: .35, err: .15 },
   prt:  { name: 'Portal',    color: '#3b82f6', speed: 40, bs: 210, bounces: 1, max: 1, cd: 2.4, turn: 2.6, aimEvery: .4, smart: true, portal: 7, pref: 320, miss: .3, err: .12 },
   glu:  { name: 'Glue',      color: '#86efac', speed: 45, bs: 180, bounces: 1, max: 1, cd: 2.6, turn: 2, aimEvery: .4, smart: true, kind: 'goo', wpn: 'glue', pref: 300, miss: .3, err: .15 },
+  fsh:  { name: 'Fisherman', color: '#22c55e', speed: 46, bs: 0, bounces: 0, max: 0, cd: 99, turn: 2.6, aimEvery: .4, hook: 3.5, fish: true, pref: 140, miss: 0, err: 0 },
   grp:  { name: 'Grappler',  color: '#f43f5e', speed: 50, bs: 200, bounces: 1, max: 1, cd: 3, turn: 2.4, aimEvery: .35, smart: true, hook: 4, pref: 260, miss: .35, err: .15 },
   s: { name: 'Sniper',   color: '#5c6b2f', speed: 30, bs: 650, bounces: 1, max: 1, cd: 3.4, turn: 1.6, aimEvery: .45, kind: 'snipe', smart: true, charge: .6, pref: 420, miss: .15, err: .05 },
 };
 // When each enemy type can start showing up on the slot machines
-const UNLOCK = { a: 1, b: 1, c: 3, h: 4, d: 5, k: 5, e: 6, n: 6, m: 7, z: 7, f: 8, w: 8, i: 8, s: 9, v: 9, q: 10, x: 11, l: 11, g: 12, j: 13, u: 14, sie: 10, kam: 12, mag: 15, gen: 16, bur: 17, eng: 18, sal: 19, orbt: 21, dbl: 9, frz: 13, cln: 16, pls: 20, rfl: 23, glu: 12, emp: 14, smk: 15, grp: 17, blz: 18, stk: 20, hnt: 21, rwd: 22, prt: 24 };
+const UNLOCK = { a: 1, b: 1, c: 3, h: 4, d: 5, k: 5, e: 6, n: 6, m: 7, z: 7, f: 8, w: 8, i: 8, s: 9, v: 9, q: 10, x: 11, l: 11, g: 12, j: 13, u: 14, sie: 10, kam: 12, mag: 15, gen: 16, bur: 17, eng: 18, sal: 19, orbt: 21, dbl: 9, frz: 13, cln: 16, pls: 20, rfl: 23, glu: 12, emp: 14, smk: 15, grp: 17, blz: 18, stk: 20, hnt: 21, rwd: 22, prt: 24, fsh: 16 };
 const unlockedTypes = lvl => Object.keys(UNLOCK).filter(k => lvl >= UNLOCK[k]);
 const BOSSES = [
   { name: 'Juggernaut', color: '#6b2a2a', hp: 26, speed: 34, turn: 1.6, gap: 2.1, pref: 260, attacks: ['fan', 'mines', 'fan', 'ring'] },
@@ -680,6 +682,7 @@ const CHASSIS = {
   cln: { name: 'Clone',     desc: 'No mines. The mine button sends out a decoy that looks like you, charges the nearest enemy, shoots at it and sometimes dodges shells; enemies chase and shoot it (up to 2).', clone: true },
   pls: { name: 'Pulse',     desc: 'No gun. Fire sends out a shockwave that destroys nearby enemies and their shells.', pulse: true, cd: 14 },
   rfl: { name: 'Reflector', desc: 'Enemy shells that hit you have a 40% chance to bounce back as yours.', reflectP: .4 },
+  fsh: { name: 'Fisherman', desc: 'Two spikes on the front. Fire casts a fishing line that reels the target into your spikes. It can still shoot back while it\'s reeled in.', fish: true, cd: 2 },
   hnt: { name: 'Hunter',    desc: 'Your mines crawl toward the nearest enemy (one extra mine at a time). Any shell sets a mine off early.', hunt: 55, huntMines: 1 },
   orbt: { name: 'Orbiter',  desc: 'Three orbs circle you and block enemy shells. Fire launches an orb; they grow back over time.', orbs: 3 },
   u:   { name: 'Summoner', desc: 'Summons a minion tank every 6 seconds (up to 3) that fights on its own.', summon: true, minions: 3, sumT: 6 },
@@ -712,7 +715,7 @@ const CHASSIS = {
   dsc:  { name: 'Razor Disc',desc: 'Elite. A disc that cuts through everything, speeds up on every bounce, and fires a shot at the nearest enemy each time.', elite: true, wpn: 'disc', kind: 'saw', spd: .9, bnc: 5, pierce: 99, ammo: 2, cd: 1.8, hr: 5, unlock: { level: 40 } },
   cmd:  { name: 'Plasma',    desc: 'Elite. A big plasma orb that passes through enemies and explodes where it stops.', elite: true, wpn: 'plasma', kind: 'plasma', spd: .75, bnc: -1, pierce: 99, ammo: 2, life: 2.2, cd: 2.4, hr: 6, unlock: { level: 25 } },
 };
-const CHASSIS_ORDER = ['std', 'vet', 'reb', 'iron', 'twn', 'hunt', 'spr', 'prc', 'cmd', 'thn', 'ion', 'shu', 'car', 'nap', 'rst', 'sfl', 'dsc', 'hack', 'c', 'm', 's', 'h', 'f', 'v', 'x', 'z', 'q', 'k', 'w', 'g', 'j', 'n', 'l', 'i', 'u', 'sie', 'kam', 'mag', 'gen', 'bur', 'eng', 'sal', 'orbt', 'dbl', 'frz', 'cln', 'pls', 'rfl', 'hnt'];
+const CHASSIS_ORDER = ['std', 'vet', 'reb', 'iron', 'twn', 'hunt', 'spr', 'prc', 'cmd', 'thn', 'ion', 'shu', 'car', 'nap', 'rst', 'sfl', 'dsc', 'hack', 'c', 'm', 's', 'h', 'f', 'v', 'x', 'z', 'q', 'k', 'w', 'g', 'j', 'n', 'l', 'i', 'u', 'sie', 'kam', 'mag', 'gen', 'bur', 'eng', 'sal', 'orbt', 'dbl', 'frz', 'cln', 'pls', 'rfl', 'hnt', 'fsh'];
 const KILL_TANKS = CHASSIS_ORDER.filter(k => k !== 'std' && !CHASSIS[k].unlock);
 const ELITE_TANKS = CHASSIS_ORDER.filter(k => CHASSIS[k].unlock);
 let BEST = Object.assign({ level: 0, kills: 0 }, store.get('rr-best-v1', {}) || {});
@@ -732,7 +735,11 @@ const saveCheats = () => { try { sessionStorage.setItem('rr-cheats', JSON.string
 // Every tank is open with UNLOCKALL here, or (online / TV mode) when the host turned it on
 const allTanksOpen = () => CHEAT.all || (typeof NET !== 'undefined' && NET.mode === 'client' && !!NET.hostAll);
 const unlockedChassis = () => CHASSIS_ORDER.filter(k => k === 'std' || allTanksOpen() || (CHASSIS[k].unlock ? eliteOk(k) : (KILLS[k] || 0) >= KILL_NEED));
-const slotChassis = i => (G.slots[i] && CHASSIS[G.slots[i].chassis]) ? G.slots[i].chassis : 'std';
+// Versus, Teams and Battle Royale leave out tanks that are too strong against other players (the elite tanks, Pulse, the
+// secret tank) or make no sense without enemy tanks (Hacker, except in Battle Royale where it hacks players)
+const PVP_BAN = new Set(['vet', 'reb', 'iron', 'twn', 'hunt', 'spr', 'prc', 'cmd', 'thn', 'ion', 'shu', 'car', 'nap', 'rst', 'sfl', 'dsc', 'hack', 'pls', 'omg']);
+const pvpBanned = k => typeof G !== 'undefined' && (G.mode === 'vs' || G.mode === 'team' || G.mode === 'br') && PVP_BAN.has(k) && !(k === 'hack' && G.mode === 'br');
+const slotChassis = i => { const k = (G.slots[i] && CHASSIS[G.slots[i].chassis]) ? G.slots[i].chassis : 'std'; return pvpBanned(k) ? 'std' : k; };
 // A tank's stats after its own tank skills are applied (cached until the skills change)
 const chCache = {};
 function effChassis(key) {
@@ -832,6 +839,8 @@ const TANK_SKILLS = [
   addSk('dbl', 'dbl_bnc', 'rare', 'Double Bounce', 'Double shells bounce more.', 2, 'bnc', 0, 1, 'Extra bounces', v => '+' + v),
   addSk('frz', 'frz_time', 'common', 'Deep Freeze', 'Enemies stay frozen longer.', 3, 'freezeT', 2, .5, 'Freeze time', secs),
   addSk('frz', 'frz_area', 'rare', 'Cold Snap', 'Freeze enemies in a wider area.', 3, 'freezeR', 70, 15, 'Freeze area', v => v + 'px'),
+  addSk('fsh', 'fsh_long', 'common', 'Long Line', 'Cast your fishing line farther.', 3, 'lineK', 1, .2, 'Line range', pct),
+  rateSk('fsh', 'fsh_rate', 'rare', 'Quick Cast', 'Cast the line more often.', 3),
   addSk('hnt', 'hnt_more', 'rare', 'Bigger Pack', 'Lay even more Hunter mines at once.', 2, 'huntMines', 1, 1, 'Extra mines', v => '+' + v),
   addSk('hnt', 'hnt_fast', 'common', 'Fast Crawlers', 'Hunter mines crawl faster.', 3, 'hunt', 55, 15, 'Crawl speed', v => v + ' px/s'),
   addSk('hack', 'hack_time', 'rare', 'Long Hack', 'Hacked enemies fight for you longer.', 3, 'hackT', 8, 2, 'Hack time', secs),
@@ -849,7 +858,7 @@ SKILLS.push(...TANK_SKILLS);
 TANK_SKILLS.forEach(t => { SKILL[t.id] = t; });
 
 function cycleChassis(i, d) {
-  const list = unlockedChassis(), cur = list.indexOf(slotChassis(i));
+  const list = unlockedChassis().filter(k => !pvpBanned(k)), cur = list.indexOf(slotChassis(i));
   if (list.length < 2) { playSfx('tick'); return; }
   setPref(i, { chassis: list[wrap((cur < 0 ? 0 : cur) + d, list.length)] });
 }
@@ -1556,6 +1565,14 @@ function brMap() {
 // The zone: waits 30 s, then shrinks over 2.5 minutes. Outside it, the storm destroys a tank every 3 seconds it stays out.
 function brZone(dt) {
   const B = G.br; B.t += dt;
+  for (const k in B.hack || {}) {
+    const h = B.hack[k]; h.t -= dt;
+    if (h.t <= 0) {
+      delete B.hack[k];
+      const by = G.tanks.find(t => t.alive && t.team === 'p' && t.slot === h.by && !t.ally) || null;
+      for (const t of G.tanks) if (t.alive && t.team === 'p' && t.slot === +k) { emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'SELF-DESTRUCT', c: '#4ade80' }); emit({ t: 'boom', x: r1(t.x), y: r1(t.y), c: '#4ade80', k: 1.2 }); killTank(t, by); }
+    }
+  }
   const k = clamp((B.t - 30) / 150, 0, 1); B.r = B.r0 + (B.rEnd - B.r0) * k;
   for (const t of G.tanks) {
     if (!t.alive || t.ally) continue;
@@ -1648,7 +1665,8 @@ const inPvp = () => G.mode === 'vs' || G.mode === 'team' || G.mode === 'br'; // 
 // Team mode: Red (0) and Blue (1); P1 and P3 start on Red, P2 and P4 on Blue
 const TEAMS = [['Red', '#e5484d'], ['Blue', '#3e7bfa']];
 const teamOf = slot => (G.teams && G.teams[slot] !== undefined ? G.teams[slot] : slot % 2);
-const rivals = (a, b) => a !== b && (!inTeam() || teamOf(a) !== teamOf(b)); // two player slots that fight each other
+const brHacked = (a, b) => !!(G.mode === 'br' && G.br && G.br.hack && ((G.br.hack[a] && G.br.hack[a].by === b) || (G.br.hack[b] && G.br.hack[b].by === a)));
+const rivals = (a, b) => a !== b && (!inTeam() || teamOf(a) !== teamOf(b)) && !brHacked(a, b); // two player slots that fight each other
 // Who a player's weapons go after: enemy tanks in Co-op, every other player's tanks in Versus
 const isFoe = (owner, e) => inPvp() ? !!(e && ((e.team === 'p' && owner && rivals(e.slot, owner.slot)) || (G.mode === 'br' && e.team === 'e'))) : !!(e && e.team === 'e');
 // Is shell b on the other side from tank (or shell) t?
@@ -2129,7 +2147,7 @@ function updatePlayer(t, dt, active) {
   if (t.pullT > 0) {
     // Grappler hook: yanked toward the Grappler
     t.pullT -= dt; const g = t.pullBy;
-    if (g && g.alive) { const d = dist(g, t); if (d > 52) moveTank(t, (g.x - t.x) / d * 330, (g.y - t.y) / d * 330, dt); else t.pullT = 0; } else t.pullT = 0;
+    if (g && g.alive) { const d = dist(g, t); if (d > (g.r || R) + (t.r || R) + 2) moveTank(t, (g.x - t.x) / d * 330, (g.y - t.y) / d * 330, dt); else t.pullT = 0; } else t.pullT = 0;
   }
   if (t.frozen > 0) { t.frozen -= dt; return; } // frozen by a Freezer
   const mag = Math.min(1, Math.hypot(inp.mx, inp.my)), ch = chassisOf(t);
@@ -2171,6 +2189,12 @@ function updatePlayer(t, dt, active) {
     if (inp.fire && t.cool <= 0 && t.orbs > 0) { t.orbs--; shoot(t, t.turret, PBS * 1.15 * F.shellSpeed(sk('speed')), F.bounces(sk('bounce')), 'orb', { pierce: god ? 99 : sk('pierce') }); t.cool = .22 * rateK; }
   } else if (ch.ram) {
     if (inp.fire && t.dashCd <= 0) { t.dashT = F.dashLen(sk('dashlen')); t.dashCd = F.dashCd(sk('dashcd')) * rateK; sfx('rev'); rumble(t.dev, .4, .3, 150); }
+  } else if (ch.fish) {
+    // Fisherman: cast the line (one at a time)
+    const out = G.bullets.find(b => b.alive && b.owner === t && b.kind === 'hook');
+    if (inp.fire && t.cool <= 0 && !out) { shoot(t, t.turret, 470, 0, 'hook', { wpn: 'fish', life: .85 * (ch.lineK || 1) }); t.cool = PCD * ch.cd * rateK; sfx('clank'); }
+    const reeled = G.tanks.find(o => o.alive && o.pullBy === t && o.pullT > 0);
+    t.gx = out ? out.x : reeled ? reeled.x : 0; t.gy = out ? out.y : reeled ? reeled.y : 0; // the line, for drawing
   } else if (ch.hack) {
     if (inp.fire && t.cool <= 0) { shoot(t, t.turret, PBS * 1.05 * F.shellSpeed(sk('speed')), 0, 'hack', { wpn: 'hack' }); t.cool = PCD * ch.cd * rateK; rumble(t.dev, .2, .3, 80); }
   } else if (ch.tesla || ch.lance || ch.beam !== undefined) {
@@ -2493,6 +2517,11 @@ function updateEnemy(t, dt, active) {
   const S = t.spec, ai = t.ai, target = nearestPlayer(t);
   if (t.frozen > 0) { t.frozen -= dt; return; }
   if (t.hacked > 0) { updateHacked(t, dt); return; }
+  if (t.pullT > 0) {
+    t.pullT -= dt; const g = t.pullBy;
+    if (g && g.alive) { const d = dist(g, t); if (d > (g.r || R) + (t.r || R) + 2) moveTank(t, (g.x - t.x) / d * 300, (g.y - t.y) / d * 300, dt); else t.pullT = 0; } else t.pullT = 0;
+    return;
+  }
   if (S.rewind) {
     // Rewind: remembers where it was; when a shell is about to hit it (or now and then), it jumps back 3 seconds
     ai.histT = (ai.histT || 0) - dt;
@@ -2515,8 +2544,9 @@ function updateEnemy(t, dt, active) {
     ai.smT = (ai.smT ?? rnd(1, 3)) - dt;
     if (ai.smT <= 0 && target && dist(target, t) < 460) { ai.smT = S.smoke; G.strikes.push({ x: t.x, y: t.y, t: 5, team: 'e', owner: t, r: 95, smoke: true }); emit({ t: 'puff', x: r1(t.x), y: r1(t.y), n: 14, v: 80, z: 8 }); sfx('mortar'); }
   }
+  if (S.fish && target) t.turret += clamp(angDiff(Math.atan2(target.y - t.y, target.x - t.x), t.turret), -S.turn * dt, S.turn * dt); // spikes face you
   if (S.hook) {
-    // Grappler: hooks you and yanks you over
+    // Grappler: hooks you and yanks you over (Fisherman: into its spikes)
     const hook = G.bullets.find(b => b.alive && b.owner === t && b.kind === 'hook'), pulled = G.tanks.find(p => p.team === 'p' && p.alive && p.pullBy === t && p.pullT > 0);
     t.gx = hook ? hook.x : pulled ? pulled.x : 0; t.gy = hook ? hook.y : pulled ? pulled.y : 0;
     ai.hkT = (ai.hkT ?? rnd(1.5, 3)) - dt;
@@ -2698,6 +2728,26 @@ function updateEnemy(t, dt, active) {
       ai.mineT = S.hunt ? rnd(2.5, 4) : rnd(4, 8);
       const nearPlayer = target && dist(target, t) < 260;
       if ((nearPlayer || S.hunt || Math.random() < .5) && layMine(t)) { ai.flee = 1.8; ai.fleeFrom = { x: t.x, y: t.y }; ai.moveT = 0; }
+    }
+  }
+}
+// Fisherman spikes: two spikes on the front (where the turret points) destroy foes that touch them
+function fishSpikes() {
+  for (const f of aliveTanks) {
+    if (!f.alive || f.under) continue;
+    const fish = f.team === 'p' ? !f.ally && !f.half && chassisOf(f).fish : f.spec && f.spec.fish;
+    if (!fish) continue;
+    for (const o of aliveTanks) {
+      if (o === f || !o.alive || o.under || (o.spikeT || 0) > G.time) continue;
+      const foe = f.team === 'p' ? isFoe(f, o) : o.team === 'p';
+      if (!foe || dist(o, f) > (f.r || R) + (o.r || R) + 12) continue;
+      if (Math.abs(angDiff(Math.atan2(o.y - f.y, o.x - f.x), f.turret)) > .8) continue;
+      o.spikeT = G.time + .5;
+      const caught = o.pullBy === f && o.pullT > 0;
+      hurtTank(o, f, o.boss ? 2 * F.bossDmg(sk('heavy')) : 1);
+      emit({ t: 'spk', x: r1(o.x), y: r1(o.y), n: 12, v: 200 }); sfx('clank');
+      if (caught && !o.alive && f.team === 'p' && f.dev) emit({ t: 'ach', dev: f.dev, id: 'catch' }); // achievement: reeled into the spikes
+      if (caught) o.pullT = 0;
     }
   }
 }
@@ -2985,8 +3035,19 @@ function updateBullets(dt) {
             if (b.kind === 'emp') { t.empT = (b.owner.spec && b.owner.spec.jam) || 3; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'JAMMED', c: '#fde047' }); sfx('zap'); rumble(t.dev, .3, .5, 200); killBullet(b, false); }
             else if (b.kind === 'goo') { G.strikes.push({ x: t.x, y: t.y, t: 6, team: 'e', owner: b.owner, r: 55, glue: true }); emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'STUCK IN GLUE', c: '#86efac' }); sfx('pop'); killBullet(b, false); }
             else if (b.kind === 'sticky') { b.stuckT = 1.5; b.on = t; b.ox = b.x - t.x; b.oy = b.y - t.y; b.speed = 0; b.acc = 0; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'BOMB STUCK!', c: '#fb923c' }); sfx('clank'); rumble(t.dev, .4, .4, 200); }
-            else { t.pullT = .8; t.pullBy = b.owner; emit({ t: 'spk', x: r1(t.x), y: r1(t.y), n: 8, v: 120 }); sfx('clank'); rumble(t.dev, .5, .3, 200); killBullet(b, false); }
+            else { t.pullT = b.owner.spec && b.owner.spec.fish ? 1.6 : .8; t.pullBy = b.owner; emit({ t: 'spk', x: r1(t.x), y: r1(t.y), n: 8, v: 120 }); sfx('clank'); rumble(t.dev, .5, .3, 200); killBullet(b, false); }
             break;
+          }
+          if (b.wpn === 'fish' && b.team === 'p' && isFoe(b.owner, t)) {
+            if (t.boss) hurtTank(t, b.owner, F.bossDmg(sk('heavy')));
+            else { t.pullT = 1.6; t.pullBy = b.owner; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'HOOKED!', c: '#22c55e' }); rumble(t.dev, .5, .3, 200); }
+            emit({ t: 'spk', x: r1(t.x), y: r1(t.y), n: 8, v: 120 }); sfx('clank'); killBullet(b, false); break;
+          }
+          if (b.wpn === 'hack' && b.team === 'p' && t.team === 'p' && G.mode === 'br' && G.br && isFoe(b.owner, t)) {
+            // Battle Royale: the hacked player works for you for 30 seconds and can't hurt you, then self-destructs
+            G.br.hack = G.br.hack || {}; G.br.hack[t.slot] = { by: b.owner.slot, t: 30 };
+            emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'HACKED', c: '#4ade80' }); emit({ t: 'ring', x: r1(t.x), y: r1(t.y), c: '#4ade80' }); sfx('zap'); rumble(t.dev, .6, .6, 300);
+            killBullet(b, false); break;
           }
           if (b.wpn === 'hack' && b.team === 'p' && t.team === 'e') {
             // Hacker: the enemy changes sides for a while (bosses just take damage)
@@ -3198,6 +3259,7 @@ function simStep(dt, active) {
     else if (t.boss) updateBoss(t, edt, active); else updateEnemy(t, edt, active);
   }
   separateTanks();
+  fishSpikes();
   if (G.portals && G.portals.length) {
     G.portals = G.portals.filter(q => q.owner.alive);
     for (const t of aliveTanks) {
@@ -3240,13 +3302,13 @@ function update(dt) {
       eachDevice((dev, inp) => {
         let slot = slotOf(dev);
         if (inp.kb) {
-          if (inp.enter) { if (slot < 0) slot = join(dev); else startGame(); }
+          if (inp.enter) { if (slot < 0) slot = join(dev); else if (!dev.startsWith('r:')) startGame(); } // only the host starts
           else if (inp.join && slot < 0) slot = join(dev);
           if (inp.leave && slot >= 0) { G.slots[slot] = null; slot = -1; sfx('tick'); }
         } else {
           if (inp.a && slot < 0) slot = join(dev);
           if (inp.b && slot >= 0) { G.slots[slot] = null; slot = -1; sfx('tick'); }
-          if (inp.start) { if (slot < 0) slot = join(dev); if (slot >= 0) startGame(); }
+          if (inp.start) { if (slot < 0) slot = join(dev); if (slot >= 0 && !dev.startsWith('r:')) startGame(); }
         }
         if (inp.y && !inTeam() && !dev.startsWith('r:')) toggleFF(); // only the host's own devices
         if (inp.mode && slot >= 0 && !dev.startsWith('r:')) setMode({ coop: 'vs', vs: 'team', team: 'br', br: 'coop' }[G.mode] || 'coop');
@@ -3550,7 +3612,7 @@ function snapGrid() {
 }
 function sendSnapshot() {
   if (!Object.keys(NET.conns).length) { NET.events = []; return; }
-  broadcast({ t: 'snap', gc: COLS, gr: ROWS, br: G.br ? { cx: r1(G.br.cx), cy: r1(G.br.cy), r: r1(G.br.r), t: r1(G.br.t), place: G.br.place, winner: G.br.winner, total: G.br.total, left: G.br.left } : null, md: G.mode, vs: G.vs, tms: [0, 1, 2, 3].map(k => teamOf(k)), ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
+  broadcast({ t: 'snap', gc: COLS, gr: ROWS, br: G.br ? { cx: r1(G.br.cx), cy: r1(G.br.cy), r: r1(G.br.r), t: r1(G.br.t), place: G.br.place, winner: G.br.winner, total: G.br.total, left: G.br.left, hack: G.br.hack || {} } : null, md: G.mode, vs: G.vs, tms: [0, 1, 2, 3].map(k => teamOf(k)), ua: CHEAT.all ? 1 : 0, st: G.state, lvl: G.level, lv: G.lives, ff: G.ff ? 1 : 0, tm: r2(G.timer), msg: G.msg, ln: G.layoutName,
     sk: G.skills, rl: G.reels, as: G.strikes.map(s => [r1(s.x), r1(s.y), r2(s.t), s.team === 'e' ? 1 : 0, s.mortar ? 1 : 0, s.hole ? 1 : 0, s.zone ? 1 : 0, r1(s.r || 0), s.mini ? 1 : 0, s.glue ? 1 : 0, s.smoke ? 1 : 0]),
     pt: (G.portals || []).map(q => [r1(q.ax), r1(q.ay), r1(q.bx), r1(q.by)]), rt: r2(G.reelT), sc: G.skillChoices, cur: G.cursor, nw: G.nextWave, bk: G.bossKill ? 1 : 0,
     grid: snapGrid(),
@@ -3937,9 +3999,10 @@ let wipeArm = -1e9, wipedAt = -1e9, titleTaps = [];
 ov.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   b.blur(); unlockAudio();
-  if (NET.display && !['title', 'mode', 'ff'].includes(b.dataset.act)) return; // TV display: players use their phones; the TV picks the mode and friendly fire (and has the cheat taps)
+  if (NET.display && !['title', 'mode', 'ff', 'start'].includes(b.dataset.act)) return; // TV display: players use their phones; the TV picks the mode and friendly fire (and has the cheat taps)
   if (b.dataset.act === 'team') { const i = +b.dataset.slot, sl = G.slots[i]; if (sl && isMine(sl.dev)) { if (NET.mode === 'client') send({ t: 'team', slot: i }); else switchTeam(i); } return; }
   if (b.dataset.act === 'ff') { if (NET.mode !== 'client' && (G.state === 'title' || G.state === 'paused')) toggleFF(); return; } // only the host sets friendly fire
+  if (b.dataset.act === 'start') { if (NET.mode !== 'client' && G.state === 'title') startGame(); return; }
   if (b.dataset.act === 'mode') { if (NET.mode !== 'client') setMode(b.dataset.m); return; } // only the host picks the mode
   if (b.dataset.act === 'padlast') { const c = store.get('rr-last-room', ''); if (c) startPadMode(c); return; }
   if (b.dataset.act === 'skill') { const i = +b.dataset.i; if (NET.mode === 'client') send({ t: 'pick', i }); else chooseSkill(i); return; }
@@ -4027,7 +4090,7 @@ function drawStyledTank(t, S, color, dark, alpha, mul = 1) {
     }
     c.restore();
   }
-  drawTank(tt, t.hit > 0 && t.maxhp && !t.boss ? '#fff1d6' : color, dark, alpha, sc, { noGun: S.ram, mortar: S.mortar });
+  drawTank(tt, t.hit > 0 && t.maxhp && !t.boss ? '#fff1d6' : color, dark, alpha, sc, { noGun: S.ram, mortar: S.mortar, fish: S.fish });
   if (t.maxhp && !t.boss) {
     // Heavy: health pips
     for (let k = 0; k < t.maxhp; k++) { c.fillStyle = k < t.hp ? '#e5484d' : 'rgba(23,20,15,.6)'; c.beginPath(); c.arc(t.x + (k - (t.maxhp - 1) / 2) * 8, t.y - (t.r || R) - 9, 3, 0, TAU); c.fill(); }
@@ -4079,6 +4142,13 @@ function drawTank(t, color, dark, alpha, scale = 1, opt = {}) {
   c.rotate(-t.body + t.turret);
   const rc = (t.recoil || 0) * 4;
   if (opt.mortar) { c.fillStyle = dark; rrect(c, 1 - rc, -5.5, 14, 11, 3); c.fill(); c.fillStyle = '#1d1a16'; c.beginPath(); c.arc(14 - rc, 0, 4, 0, TAU); c.fill(); }
+  else if (opt.fish) {
+    // Fisherman: a thin rod and two spikes on the front
+    c.fillStyle = '#d9dde2'; c.strokeStyle = '#3b3f45'; c.lineWidth = 1.2;
+    for (const sy of [-7, 7]) { c.beginPath(); c.moveTo(13, sy - 3.5); c.lineTo(25, sy); c.lineTo(13, sy + 3.5); c.closePath(); c.fill(); c.stroke(); }
+    c.strokeStyle = '#6b4a2b'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(2 - rc, 0); c.lineTo(22 - rc, 0); c.stroke();
+    c.fillStyle = '#e5e7eb'; c.beginPath(); c.arc(21 - rc, 0, 1.8, 0, TAU); c.fill();
+  }
   else if (!opt.noGun) { c.fillStyle = dark; rrect(c, 2 - rc, -3.5, 21, 7, 2); c.fill(); c.fillStyle = '#1d1a16'; c.fillRect(19 - rc, -3.5, 4, 7); }
   c.fillStyle = color; c.beginPath(); c.arc(0, 0, 8.5, 0, TAU); c.fill();
   c.strokeStyle = dark; c.lineWidth = 1.6; c.stroke();
@@ -4188,7 +4258,10 @@ function render() {
         c.beginPath(); c.arc(t.bx, t.by, 16, 0, TAU); c.stroke(); c.globalAlpha = .25; c.fillStyle = col; c.beginPath(); c.arc(t.bx, t.by, 13, 0, TAU); c.fill(); c.restore();
       }
       if (t.empT > 0) { c.save(); c.strokeStyle = '#fde047'; c.lineWidth = 2; c.globalAlpha = .6 + .4 * Math.sin(G.time * 40); c.beginPath(); for (let k = 0; k <= 12; k++) { const a = k / 12 * TAU, rr = 21 + (k % 2 ? 4 : -2); c.lineTo(t.x + Math.cos(a) * rr, t.y + Math.sin(a) * rr); } c.stroke(); c.restore(); }
+      if (t.gx) { c.save(); c.strokeStyle = '#e5e7eb'; c.globalAlpha = .9; c.lineWidth = 1.5; c.beginPath(); c.moveTo(t.x + Math.cos(t.turret) * 22, t.y + Math.sin(t.turret) * 22); c.lineTo(t.gx, t.gy); c.stroke(); c.restore(); } // Fisherman's line
       if (t.bub > 0) { c.save(); c.strokeStyle = '#7fd6ff'; c.globalAlpha = .6; c.lineWidth = 2; c.beginPath(); c.arc(t.x, t.y, 24, 0, TAU); c.stroke(); c.globalAlpha = .1; c.fillStyle = '#7fd6ff'; c.fill(); c.restore(); }
+      const hk = G.mode === 'br' && G.br && G.br.hack && G.br.hack[t.slot];
+      if (hk && !t.ally) { c.save(); c.strokeStyle = '#4ade80'; c.lineWidth = 2.5; c.setLineDash([5, 4]); c.lineDashOffset = -G.time * 30; c.beginPath(); c.arc(t.x, t.y, (t.r || R) + 9, 0, TAU); c.stroke(); c.restore(); label(t.x, t.y + 34, `HACKED BY P${hk.by + 1} · ${Math.ceil(hk.t)}`, '#4ade80', .8); }
       if (inTeam()) { c.save(); c.strokeStyle = TEAMS[teamOf(t.slot)][1]; c.lineWidth = 3; c.globalAlpha = .85; c.beginPath(); c.arc(t.x, t.y, (t.r || R) + 7, 0, TAU); c.stroke(); c.restore(); } // team ring
       drawStyledTank(t, chassisOf(t), col, slotDark(t.slot), chassisOf(t).stealth ? (G.time - (t.lastShot ?? -9) > 2 || NET.mode === 'client' ? .45 : .85) : 1);
     } else {
@@ -4481,7 +4554,9 @@ function devLabel(dev) {
   return `${r ? r.name : 'Player'} · ${part}`;
 }
 function slotCard(i) {
-  const card = slotCardInner(i);
+  let card = slotCardInner(i);
+  const sl = G.slots[i];
+  if (sl && pvpBanned(sl.chassis)) card = card.replace(/<\/div>$/, `<div class="note" style="color:var(--p2)">${CHASSIS[sl.chassis].name} isn't allowed in ${MODES.find(m => m[0] === G.mode)[1]}: plays as Standard.</div></div>`);
   if (!inTeam() || !G.slots[i]) return card;
   const tm = TEAMS[teamOf(i)];
   return card.replace(/<\/div>$/, `<button type="button" class="mchip" data-act="team" data-slot="${i}" style="border-color:${tm[1]};color:${tm[1]};margin-top:6px">Team ${tm[0]} ⇄</button></div>`);
@@ -4568,7 +4643,7 @@ function overlayHTML() {
         <div class="slots">${[0, 1, 2, 3].map(slotCard).join('')}</div>
         <div class="row">${modeChips()}<span class="note">${NET.mode === 'client' ? '' : '<span class="k">X</span> or ⓧ switches mode · '}${modeBlurb()}${inTeam() ? ` · ${BY} <span class="k">F</span> switches your team` : ''}</span></div>
         <div class="row"><span>${ffTxt}${inPvp() ? ` <span class="note">(${inTeam() ? 'on: you and your teammates can hit each other' : 'on: your own shells can hit you'})</span>` : ''}</span><span class="note">D-pad ◀ ▶ color, ▲ ▼ trail, <span class="k">LB</span> <span class="k">RB</span> or <span class="k">Z</span> <span class="k">C</span> tank.</span></div>
-        <div class="go">${G.mode === 'br' && joinedCount() < 2 ? `Battle Royale needs 2+ players · press ${BA} to join` : inVs() && joinedCount() < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press ${BA} to join` : inTeam() && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams with Y / F' : joinedCount() ? `Press ${ST} or <span class="k">ENTER</span> to ${inVs() ? 'fight' : 'deploy'}` : `Press ${BA} to join`}</div>
+        <div class="go">${NET.mode === 'client' ? (joinedCount() ? 'Waiting for the host to start the game' : `Press ${BA} to join`) : G.mode === 'br' && joinedCount() < 2 ? `Battle Royale needs 2+ players · press ${BA} to join` : inVs() && joinedCount() < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press ${BA} to join` : inTeam() && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams with Y / F' : joinedCount() ? `Press ${ST} or <span class="k">ENTER</span> to ${inVs() ? 'fight' : 'deploy'}` : `Press ${BA} to join`}</div>
         ${G.msg ? `<div class="warn">${esc(G.msg)}</div>` : ''}
         ${allTanksOpen() ? `<div class="note"><b>UNLOCKALL is on: every tank is unlocked${NET.mode === 'client' && !CHEAT.all ? ' (the host turned it on)' : ''}.</b></div>` : ''}
         <div class="note">Elite tanks: ${ELITE_TANKS.map(k => eliteOk(k) || allTanksOpen() ? `<b>${CHASSIS[k].name} ✓</b>` : `${CHASSIS[k].name} (${eliteNeed(k)})`).join(' · ')}</div>
@@ -4841,7 +4916,7 @@ function garageSkeleton() {
     <div class="pc-left"><div class="pc-head" id="pc-head"></div>
       <iframe id="pc-demo" title="Your tank in action" src="${location.pathname}#demo=std,0,0" tabindex="-1"></iframe>
       <div id="pc-info"></div>
-      <div class="pc-actions" style="margin-top:10px"><button type="button" class="pbtn" data-pc="start">Start game</button><button type="button" class="pbtn ghost leave" data-pc="leaveroom">Leave room</button></div>
+      <div class="pc-actions" style="margin-top:10px"><span class="pc-desc" style="flex:1;align-self:center">The host starts the game.</span><button type="button" class="pbtn ghost leave" data-pc="leaveroom">Leave room</button></div>
     </div>
     <div class="pc-right" id="pc-right"></div></div>`;
 }
@@ -4850,13 +4925,14 @@ function updateGarage(i, sl, n, unl) {
   const mine = slotChassis(i), show = PREVIEW.k && PREVIEW.k !== mine ? PREVIEW.k : mine, S = CHASSIS[show], locked = !unl.includes(show);
   $('#pc-head').innerHTML = `<h2 style="color:${COLORS[sl.color][1]}">You are P${i + 1}${myIsGamepad() ? ` <small style="font-size:.6em">· ${padName(myDevKey())}</small>` : ''}</h2><span class="note">Room ${esc(NET.code)} · ${n}/4</span>`;
   $('#pc-info').innerHTML = `<div class="pc-name">${S.name}${show !== mine ? ' <span class="note">(preview)</span>' : ''}</div><p class="pc-desc">${esc(S.desc || 'The all-rounder: bouncing shells and mines.')}</p>`
-    + (locked ? `<p class="pc-lock">🔒 Locked: ${S.unlock ? eliteNeed(show) : `destroy ${KILL_NEED} ${CHASSIS[show].name} tanks (${Math.min(KILLS[show] || 0, KILL_NEED)}/${KILL_NEED})`}</p>` : '');
+    + (pvpBanned(show) ? `<p class="pc-lock">Not allowed in ${MODES.find(m => m[0] === G.mode)[1]} (too strong against players${show === 'hack' ? ', or nothing to hack' : ''}).</p>` : '')
+    + (locked && !pvpBanned(show) ? `<p class="pc-lock">🔒 Locked: ${S.unlock ? eliteNeed(show) : `destroy ${KILL_NEED} ${CHASSIS[show].name} tanks (${Math.min(KILLS[show] || 0, KILL_NEED)}/${KILL_NEED})`}</p>` : '');
   const sw = COLORS.map((c, ci) => `<button type="button" class="sw${ci === sl.color ? ' sel' : ''}" style="--c:${c[1]}" data-pc="color" data-v="${ci}" aria-label="${c[0]}"></button>`).join('');
   const tr = TRAILS.map((t, ti) => `<button type="button" class="pchip${ti === sl.trail ? ' sel' : ''}" data-pc="trail" data-v="${ti}">${t[1]}</button>`).join('');
   const order = [...CHASSIS_ORDER.filter(c => unl.includes(c)), ...CHASSIS_ORDER.filter(c => !unl.includes(c))];
   const tanks = order.map(c => {
-    const ok = unl.includes(c), C = CHASSIS[c];
-    const need = ok ? (C.elite ? 'Elite' : '') : C.unlock ? eliteNeed(c) : `${Math.min(KILLS[c] || 0, KILL_NEED)}/${KILL_NEED} kills`;
+    const ok = unl.includes(c) && !pvpBanned(c), C = CHASSIS[c];
+    const need = pvpBanned(c) ? 'Not in this mode' : ok ? (C.elite ? 'Elite' : '') : C.unlock ? eliteNeed(c) : `${Math.min(KILLS[c] || 0, KILL_NEED)}/${KILL_NEED} kills`;
     return `<button type="button" class="tk${c === mine ? ' sel' : ''}${C.elite ? ' elite' : ''}${c === show && c !== mine ? ' peek' : ''}" data-pc="tank" data-v="${c}"${ok ? '' : ' data-locked="1"'}>${ok ? '' : '🔒 '}${C.name}${need ? `<small>${need}</small>` : ''}</button>`;
   }).join('');
   $('#pc-right').innerHTML = `<h3>Mode · ${MODES.find(m => m[0] === G.mode)[1]}</h3>
@@ -4891,7 +4967,7 @@ padCustEl.addEventListener('click', e => {
     case 'trail': if (i >= 0) setPref(i, { trail: +v }); break;
     case 'tank':
       if (i < 0) break;
-      if (unlockedChassis().includes(v)) { PREVIEW.k = null; setPref(i, { chassis: v }); }
+      if (unlockedChassis().includes(v) && !pvpBanned(v)) { PREVIEW.k = null; setPref(i, { chassis: v }); }
       else { PREVIEW.k = v; lastCust = ''; } // locked: show it in the preview without picking it
       break;
   }
@@ -4939,7 +5015,7 @@ function updatePadUi() {
     title = `You are P${i + 1}` + (gp ? ` · ${padName(myDevKey())}` : '');
     msg = gp ? (G.state === 'paused' ? 'Paused. START resumes, B quits to the lobby.' : G.state === 'gameover' ? 'Game over. Press A to go back to the lobby.'
         : G.state === 'skill' ? 'Pick a skill on the TV with your controller.' : `Playing with your ${padName(myDevKey())}. Level ${G.level} · ${G.lives} ${G.lives === 1 ? 'life' : 'lives'}.`)
-      : G.state === 'title' ? `${n}/4 players. Move stick ◀ ▶ color, ▲ ▼ trail, LB / RB tank, B to leave. Press ☰ to start the game.`
+      : G.state === 'title' ? `${n}/4 players. Move stick ◀ ▶ color, ▲ ▼ trail, B to leave. The host starts the game.`
       : G.state === 'skill' ? 'Pick a skill: move stick to choose, A to take it.'
       : G.state === 'paused' ? 'Paused. ☰ resumes, B quits to the lobby.'
       : G.state === 'reels' ? 'Spinning up the next wave. Press A to skip.'
@@ -5008,7 +5084,8 @@ function lobbyHTML() {
     <div class="slots">${[0, 1, 2, 3].map(card).join('')}</div>
     <div class="row">${modeChips()}<span class="note">${modeBlurb()}. Tap a mode on this screen to switch.</span></div>
     <div class="row"><button type="button" class="mchip" data-act="ff">Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b></button><span class="note">${inPvp() ? 'On: your own shells' + (inTeam() ? ' and your teammates\' shells' : '') + ' can hit you.' : 'On: players can hit each other.'}</span></div>
-    <div class="go">${G.mode === 'br' ? (n >= 2 ? `${n}/4 ready · press ☰ on any joined phone to start` : 'Battle Royale needs 2+ players · press A on your phone to join') : inVs() && n < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press A on your phone to join` : inTeam() && n && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams in the phone garage' : n ? `${n}/4 ready · press ☰ on any joined phone to ${inVs() ? 'fight' : 'start'}` : 'Press A on your phone to join'}</div>
+    <div class="go">${G.mode === 'br' && n < 2 ? 'Battle Royale needs 2+ players · press A on your phone to join' : inVs() && n < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press A on your phone to join` : inTeam() && n && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams in the phone garage' : n ? `${n}/4 ready` : 'Press A on your phone to join'}</div>
+    ${n ? '<div class="row"><button type="button" class="pbtn" data-act="start" style="min-height:52px;font-size:1.2em;padding:0 2em">Start the game</button><span class="note">Only this screen can start the game.</span></div>' : ''}
     ${n >= 4 ? '<div class="full">All 4 player slots are full.</div>' : ''}
     <div class="note">${phones} phone${phones === 1 ? '' : 's'} connected${waiting > 0 ? ` · ${waiting} not playing yet` : ''}. Keep this screen awake with the game open.${canFullscreen() ? ' Tap <b>Full screen</b> at the top for a cleaner TV picture.' : ''}</div>
   </div>`;
@@ -5074,7 +5151,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 addEventListener('beforeunload', () => { try { if (NET.peer) NET.peer.destroy(); } catch (e) {} });
-if (location.hash === '#debug') window.RR_DEBUG = { NET, playStream, routeVoice, CAM, G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS };
+if (location.hash === '#debug') window.RR_DEBUG = { slotChassis, pvpBanned, NET, playStream, routeVoice, CAM, G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS };
 resize(); renderNet();
 if (DEMO.on) startDemo(); else { let again = null; try { again = sessionStorage.getItem('rr-pad'); } catch (e) {}
   const m = /^#pad=([A-Za-z0-9]{5})$/.exec(location.hash); if (m) startPadMode(m[1]); else if (again) startPadMode(again); else { const last = store.get('rr-last-room', ''); if (typeof last === 'string' && /^[A-Z0-9]{5}$/.test(last)) codeIn.value = last; } }

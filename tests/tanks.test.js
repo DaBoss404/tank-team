@@ -35,7 +35,7 @@ const check = (name, ok, info = '') => { if (ok) passed++; else failed++; consol
     `const m = ctx.G.mines.find(m => m.hunt); return m ? { hunt: m.hunt, dx: Math.round(600 - m.x) } : null;`, 3500);
   check('Hunter lays crawling mines that move toward you', r && r.hunt > 0 && r.dx > 20, JSON.stringify(r));
   r = await p.evaluate(async () => { const G = RR_DEBUG.G, m = G.mines.find(m => m.hunt); if (!m) return null; const pl = G.tanks.find(t => t.team === 'p'); const a = Math.atan2(m.y - pl.y, m.x - pl.x);
-    G.bullets.push({ id: ++G.idSeq, x: m.x - Math.cos(a) * 60, y: m.y - Math.sin(a) * 60, dx: Math.cos(a), dy: Math.sin(a), speed: 300, bounces: 0, owner: pl, team: 'p', slot: 0, kind: 'shell', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300, free: true });
+    G.bullets.push({ id: ++G.idSeq, x: m.x - Math.cos(a) * 26, y: m.y - Math.sin(a) * 26, dx: Math.cos(a), dy: Math.sin(a), speed: 300, bounces: 0, owner: pl, team: 'p', slot: 0, kind: 'shell', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 300, free: true });
     await new Promise(r => setTimeout(r, 500)); return m.alive; });
   check('shooting a Hunter mine sets it off', r === false);
 
@@ -98,6 +98,20 @@ const check = (name, ok, info = '') => { if (ok) passed++; else failed++; consol
   r = await arena('grp', `ctx.e.ai.hkT = 0; ctx.pl.x = 280; ctx.data.x = ctx.pl.x; ctx.tick = c => { if (c.pl.pullT > 0) c.data.hooked = true; };`,
     `return { hooked: !!ctx.data.hooked, pulled: Math.round(ctx.pl.x - ctx.data.x) };`, 2200);
   check('Grappler hooks you and pulls you toward it', r.hooked && r.pulled > 60, JSON.stringify(r));
+
+  // Fisherman (playable): the line reels an enemy into the spikes
+  await p.evaluate(() => { RR_DEBUG.G.slots[0].chassis = 'fsh'; });
+  r = await arena('a', `const pl = ctx.pl; pl.shield = 99; pl.turret = 0; pl.cool = 0; ctx.e.x = 520; ctx.e.y = 320; ctx.e.spec = Object.assign({}, ctx.e.spec, { speed: 0 });
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })), 100);
+    ctx.tick = c => { if (c.e.pullT > 0) c.data.hooked = true; };`, `return { hooked: !!ctx.data.hooked, dead: !ctx.e.alive };`, 3000);
+  check('Fisherman line hooks an enemy and reels it into the spikes', r.hooked && r.dead, JSON.stringify(r));
+  { const bx = await p.evaluate(() => { const r = document.querySelector('#cv').getBoundingClientRect(); return [r.left, r.top, r.width / 960, r.height / 640]; }); await p.mouse.move(bx[0] + 20 * bx[2], bx[1] + 320 * bx[3]); }
+  r = await arena('a', `const pl = ctx.pl; pl.shield = 99; pl.turret = Math.PI; ctx.e.x = 236; ctx.e.y = 320; ctx.e.spec = Object.assign({}, ctx.e.spec, { speed: 0 });`, `return { dead: !ctx.e.alive };`, 800);
+  check('Fisherman spikes only work on the front (an enemy behind is safe)', !r.dead, JSON.stringify(r));
+  await p.evaluate(() => { RR_DEBUG.G.slots[0].chassis = 'std'; });
+  // Fisherman (enemy): hooks you and reels you into its spikes
+  r = await arena('fsh', `ctx.e.ai.hkT = 0; ctx.pl.x = 330; ctx.tick = c => { if (c.pl.pullT > 0) c.data.hooked = true; };`, `return { hooked: !!ctx.data.hooked, alive: ctx.pl.alive };`, 3500);
+  check('enemy Fisherman reels you into its spikes', r.hooked && !r.alive, JSON.stringify(r));
 
   // Hacker (elite): a hacked enemy fights for you, then self-destructs
   await p.evaluate(() => { RR_DEBUG.G.slots[0].chassis = 'hack'; });

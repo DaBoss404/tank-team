@@ -40,6 +40,8 @@ const shell = (from, to) => `const g = RR_DEBUG.G, a = g.tanks.find(t => t.team 
   await pc.keyboard.press('Space'); await wait(300);
   check('online player sees the mode but cannot change it', await pc.evaluate(() => !document.querySelector('#overlay [data-act="mode"]') && /Battle Royale/.test(document.querySelector('#overlay').textContent) && /host picks it/.test(document.querySelector('#overlay').textContent)));
   await pc.keyboard.press('KeyX'); await wait(300);
+  await pc.keyboard.press('Enter'); await wait(300);
+  check('an online player cannot start the game', await H(() => RR_DEBUG.G.state === 'title') && /Waiting for the host/.test(await pc.evaluate(() => document.querySelector('#overlay').textContent)));
   check('online player pressing X does not change the mode', await H(() => RR_DEBUG.G.mode === 'br'));
   await h.keyboard.press('Enter');
   check('Battle Royale starts with 2 players', await until(() => H(() => RR_DEBUG.G.br && RR_DEBUG.G.state === 'intro')));
@@ -68,6 +70,20 @@ const shell = (from, to) => `const g = RR_DEBUG.G, a = g.tanks.find(t => t.team 
   check('the online player sees the result', await until(() => pc.evaluate(() => /P1 wins!/.test(document.querySelector('#overlay').textContent)), 3000));
   await wait(1700); await h.keyboard.press('Enter');
   check('back to the title, normal map size', await until(() => H(() => RR_DEBUG.G.state === 'title' && !RR_DEBUG.CAM.on)));
+  // Hacker in Battle Royale: the hacked player can't hurt the hacker for 30 s, then explodes
+  await h.keyboard.press('Enter'); await until(() => H(() => RR_DEBUG.G.state === 'play'), 6000);
+  const hk = await H(async () => { const g = RR_DEBUG.G; g.grid.forEach(r => r.fill(0)); g.slots[0].chassis = 'hack'; const a = g.tanks.find(t => t.slot === 0), c = g.tanks.find(t => t.slot === 1); a.x = 400; a.y = 400; c.x = 600; c.y = 400; a.shield = 0; c.shield = 0; a.armor = c.armor = 0;
+    g.bullets.push({ id: ++g.idSeq, x: 450, y: 400, dx: 1, dy: 0, speed: 400, bounces: 0, owner: a, team: 'p', slot: 0, kind: 'hack', wpn: 'hack', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 400 });
+    await new Promise(r => setTimeout(r, 500)); const hacked = !!(g.br.hack && g.br.hack[1]), secs = hacked ? Math.round(g.br.hack[1].t) : 0;
+    g.bullets.push({ id: ++g.idSeq, x: 550, y: 400, dx: -1, dy: 0, speed: 400, bounces: 0, owner: c, team: 'p', slot: 1, kind: 'shell', life: 0, age: 1, bounced: true, alive: true, trailT: 0, pierce: 0, hitIds: [], base: 400, free: true });
+    await new Promise(r => setTimeout(r, 500)); const hackerSafe = a.alive;
+    if (hacked) g.br.hack[1].t = .2; await new Promise(r => setTimeout(r, 600));
+    return { hacked, secs, hackerSafe, exploded: !c.alive, state: g.state, winner: g.br.winner }; });
+  check('Battle Royale Hacker: the dart hacks a player for 30 seconds', hk.hacked && hk.secs >= 29, JSON.stringify(hk));
+  check('a hacked player cannot hurt the hacker', hk.hackerSafe, JSON.stringify(hk));
+  check('when the hack runs out the hacked player explodes', hk.exploded && hk.state === 'brover' && hk.winner === 0, JSON.stringify(hk));
+  await H(() => { RR_DEBUG.G.slots[0].chassis = 'std'; }); await wait(1700); await h.keyboard.press('Enter'); await until(() => H(() => RR_DEBUG.G.state === 'title'));
+
   // players fight each other; frame rate
   await h.keyboard.press('Enter'); await until(() => H(() => RR_DEBUG.G.state === 'play'), 6000);
   const fps = await H(async () => { let n = 0; const t0 = performance.now(); await new Promise(res => { const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); }); return n / 2; });
@@ -90,8 +106,8 @@ const shell = (from, to) => `const g = RR_DEBUG.G, a = g.tanks.find(t => t.team 
       await until(async () => /Room/.test(await ph.evaluate(() => document.querySelector('#padcust').textContent))); await ph.click('#padcust [data-pc="join"]'); await wait(300); }
     await tv.click('.lobby [data-act="mode"][data-m="br"]');
     check('TV mode: the TV picks Battle Royale', await until(() => tv.evaluate(() => RR_DEBUG.G.mode === 'br')));
-    await phones[0].click('#padcust [data-pc="start"]');
-    check('TV mode: Battle Royale starts from a phone', await until(() => tv.evaluate(() => RR_DEBUG.G.br && ['intro', 'play'].includes(RR_DEBUG.G.state)), 5000));
+    await tv.click('.lobby [data-act="start"]');
+    check('TV mode: Battle Royale starts from the TV', await until(() => tv.evaluate(() => RR_DEBUG.G.br && ['intro', 'play'].includes(RR_DEBUG.G.state)), 5000));
     await until(() => tv.evaluate(() => RR_DEBUG.G.state === 'play'), 5000); await wait(400);
     check('phone shows the Battle Royale status', /Battle Royale · \d+ tanks left/.test(await phones[0].textContent('#pad-msg')));
     await tv.screenshot({ path: path.join(__dirname, 'out-br-tv.png') });
