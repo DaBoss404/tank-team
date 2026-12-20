@@ -20,11 +20,25 @@ const check = (name, ok, info = '') => { if (ok) passed++; else failed++; consol
   const r1 = await call('register', { name: 'Space Ace 🚀' });
   check('register works through the REST database', r1.ok && r1.token && calls > 0, JSON.stringify(r1));
   check('the same name again is refused', !(await call('register', { name: 'space ace 🚀' })).ok);
-  await call('register', { name: 'Space Cadet' }); await call('register', { name: 'Spade' });
+  const cad = await call('register', { name: 'Space Cadet' }); await call('register', { name: 'Spade' });
   const s = await call('search', { q: 'space' });
   check('search finds names by prefix (including emoji names)', s.ok && s.names.length === 2 && s.names.includes('Space Ace 🚀') && s.names.includes('Space Cadet'), JSON.stringify(s));
   const me = { user: 'Space Ace 🚀', token: r1.token };
-  check('add friend', (await call('add', Object.assign({ friend: 'space cadet' }, me))).friends.join() === 'Space Cadet');
+  const them = { user: 'Space Cadet', token: cad.token };
+  const ad = await call('add', Object.assign({ friend: 'space cadet' }, me));
+  check('add friend sends a request (not friends yet)', ad.ok && ad.requested && ad.friends.length === 0 && ad.sent.join() === 'Space Cadet', JSON.stringify(ad));
+  const inc = await call('invites', them);
+  check('they see the request', inc.requests.join() === 'Space Ace 🚀', JSON.stringify(inc));
+  check('declining removes it for both', (await call('respond', Object.assign({ from: 'Space Ace 🚀', accept: false }, them))).requests.length === 0 && (await call('me', me)).sent.length === 0);
+  await call('add', Object.assign({ friend: 'Space Cadet' }, me));
+  const acc = await call('respond', Object.assign({ from: 'space ace 🚀', accept: true }, them));
+  check('accepting makes you friends both ways', acc.ok && acc.friends.join() === 'Space Ace 🚀' && (await call('me', me)).friends.join() === 'Space Cadet', JSON.stringify(acc));
+  const sp = await call('register', { name: 'Spud' }), spud = { user: 'Spud', token: sp.token };
+  await call('add', Object.assign({ friend: 'Space Cadet' }, spud));
+  const back = await call('add', Object.assign({ friend: 'Spud' }, them));
+  check('adding someone who already asked you makes you friends at once', back.accepted && back.friends.includes('Spud') && (await call('me', spud)).friends.join() === 'Space Cadet', JSON.stringify(back));
+  const rm = await call('remove', Object.assign({ friend: 'Spud' }, them));
+  check('removing a friend removes it on both sides', !rm.friends.includes('Spud') && (await call('me', spud)).friends.length === 0);
   check('invite', (await call('invite', Object.assign({ to: 'Space Cadet', code: 'abc12' }, me))).ok);
   const cadet = await call('register', { name: 'x' }); // (another account just to be sure tokens differ)
   check('tokens are different per account', cadet.token !== r1.token);

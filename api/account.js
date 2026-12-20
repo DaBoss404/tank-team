@@ -77,6 +77,7 @@ function mem(op, ...a) {
     case 'SADD': { const s = MEM.sets.get(a[0]) || new Set(); MEM.sets.set(a[0], s); const n = s.size; a.slice(1).forEach(x => s.add(String(x))); return s.size - n; }
     case 'SREM': { const s = MEM.sets.get(a[0]); if (!s) return 0; let n = 0; a.slice(1).forEach(x => { if (s.delete(String(x))) n++; }); return n; }
     case 'SMEMBERS': return [...(MEM.sets.get(a[0]) || [])];
+    case 'SISMEMBER': return (MEM.sets.get(a[0]) || new Set()).has(String(a[1])) ? 1 : 0;
     case 'SCARD': return (MEM.sets.get(a[0]) || new Set()).size;
     case 'ZADD': { const z = MEM.z.get(a[0]) || new Set(); MEM.z.set(a[0], z); z.add(String(a[2])); return 1; }
     case 'ZRANGE': { // ZRANGE key [min (max BYLEX LIMIT off n
@@ -98,7 +99,17 @@ async function auth(b) {
   if (!u || !crypto.timingSafeEqual(Buffer.from(u.th), Buffer.from(hash(b.token)))) return null;
   return Object.assign({ key }, u);
 }
-async function friendsOf(key) { return (await db('SMEMBERS', 'f:' + key)).sort((a, b) => a.localeCompare(b)); }
+const sorted = async k => (await db('SMEMBERS', k)).sort((a, b) => a.localeCompare(b));
+const friendsOf = key => sorted('f:' + key);
+// Friend requests: rq:<key> = names asking to be my friend, rqo:<key> = names I asked
+const requestsOf = key => sorted('rq:' + key);
+const sentOf = key => sorted('rqo:' + key);
+async function lists(me) { return { friends: await friendsOf(me.key), requests: await requestsOf(me.key), sent: await sentOf(me.key) }; }
+async function befriend(a, b) { // a and b are {key, name}; makes it two-way and clears any requests between them
+  await db('SADD', 'f:' + a.key, b.name); await db('SADD', 'f:' + b.key, a.name);
+  await db('SREM', 'rq:' + a.key, b.name); await db('SREM', 'rq:' + b.key, a.name);
+  await db('SREM', 'rqo:' + a.key, b.name); await db('SREM', 'rqo:' + b.key, a.name);
+}
 async function invitesOf(key) {
   const v = await db('GET', 'inv:' + key); let list = v ? JSON.parse(v) : [];
   list = list.filter(i => Date.now() - i.at < INVITE_TTL * 1000); return list;
@@ -132,16 +143,35 @@ async function handle(a, b) {
   const me = await auth(b);
   if (!me) return { ok: false, reason: 'Your account could not be found on this device. Create a username again.', signedOut: true };
   switch (a) {
-    case 'me': return { ok: true, name: me.name, friends: await friendsOf(me.key) };
-    case 'add': {
+    case 'me': return Object.assign({ ok: true, name: me.name }, await lists(me));
+    case 'add': { // sends a friend request (or accepts theirs if they already asked you)
       const f = await getUser(keyOf(b.friend || ''));
       if (!f) return { ok: false, reason: 'There is nobody with that username.' };
-      if (keyOf(f.name) === me.key) return { ok: false, reason: 'That\'s you!' };
+      const fk = keyOf(f.name), them = { key: fk, name: f.name };
+      if (fk === me.key) return { ok: false, reason: 'That\'s you!' };
+      if (await db('SISMEMBER', 'f:' + me.key, f.name)) return Object.assign({ ok: true, already: true, name: f.name }, await lists(me));
       if (await db('SCARD', 'f:' + me.key) >= MAX_FRIENDS) return { ok: false, reason: `You can have up to ${MAX_FRIENDS} friends.` };
-      await db('SADD', 'f:' + me.key, f.name);
-      return { ok: true, friends: await friendsOf(me.key) };
+      if (await db('SISMEMBER', 'rq:' + me.key, f.name)) { await befriend(me, them); return Object.assign({ ok: true, accepted: true, name: f.name }, await lists(me)); }
+      if (await db('SCARD', 'rq:' + fk) >= MAX_FRIENDS) return { ok: false, reason: `${f.name} has too many friend requests waiting right now.` };
+      await db('SADD', 'rq:' + fk, me.name); await db('SADD', 'rqo:' + me.key, f.name);
+      return Object.assign({ ok: true, requested: true, name: f.name }, await lists(me));
     }
-    case 'remove': await db('SREM', 'f:' + me.key, clean(b.friend)); return { ok: true, friends: await friendsOf(me.key) };
+    case 'respond': { // accept or decline a friend request
+      const from = (await requestsOf(me.key)).find(n => keyOf(n) === keyOf(b.from || ''));
+      if (!from) return Object.assign({ ok: false, reason: 'That friend request is no longer there.' }, await lists(me));
+      const them = { key: keyOf(from), name: from };
+      if (b.accept && await getUser(them.key)) {
+        if (await db('SCARD', 'f:' + me.key) >= MAX_FRIENDS) return { ok: false, reason: `You can have up to ${MAX_FRIENDS} friends.` };
+        await befriend(me, them);
+      } else { await db('SREM', 'rq:' + me.key, from); await db('SREM', 'rqo:' + them.key, me.name); }
+      return Object.assign({ ok: true, accepted: !!b.accept, name: from }, await lists(me));
+    }
+    case 'remove': { // unfriends both ways, and cancels requests either way
+      const n = clean(b.friend), k = keyOf(n), u = await getUser(k), name = u ? u.name : n;
+      await db('SREM', 'f:' + me.key, name); await db('SREM', 'rq:' + me.key, name); await db('SREM', 'rqo:' + me.key, name);
+      await db('SREM', 'f:' + k, me.name); await db('SREM', 'rq:' + k, me.name); await db('SREM', 'rqo:' + k, me.name);
+      return Object.assign({ ok: true }, await lists(me));
+    }
     case 'invite': {
       const code = String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (code.length !== 5) return { ok: false, reason: 'Make an online room first, then invite your friends.' };
@@ -152,7 +182,7 @@ async function handle(a, b) {
       await saveInvites(keyOf(to), list.slice(-10));
       return { ok: true };
     }
-    case 'invites': return { ok: true, invites: await invitesOf(me.key) };
+    case 'invites': return { ok: true, invites: await invitesOf(me.key), requests: await requestsOf(me.key), sent: await sentOf(me.key), friends: await friendsOf(me.key) };
     case 'answer': { // accept or decline: either way the invite goes away
       const list = await invitesOf(me.key), inv = list.find(i => keyOf(i.from) === keyOf(b.from || ''));
       await saveInvites(me.key, list.filter(i => i !== inv));

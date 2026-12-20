@@ -378,7 +378,7 @@ body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user
   </div>
 </div>
 <div id="invite" hidden role="alertdialog" aria-live="assertive">
-  <div><b id="inv-from"></b> invited you to play in their room <span id="inv-code"></span>.</div>
+  <div id="inv-msg"><b id="inv-from"></b> invited you to play in their room <span id="inv-code"></span>.</div>
   <div class="btnrow"><button id="inv-yes" class="pbtn" type="button">Accept</button><button id="inv-no" class="pbtn ghost" type="button">Decline</button></div>
 </div>
 <div id="ach" hidden>
@@ -5526,7 +5526,7 @@ addEventListener('beforeunload', () => { try { if (NET.peer) NET.peer.destroy();
 // ---------- accounts, friends and room invites (server: api/account.js) ----------
 const ACCT_KEY = (() => { try { return sessionStorage.getItem('rr-acct-key') || 'rr-account'; } catch (e) { return 'rr-account'; } })();
 let ACCT = store.get(ACCT_KEY, null); // { name, token } once you've picked a username on this device
-const ACC = { friends: [], off: false, seen: new Set(), queue: [], results: [], checkT: 0, searchT: 0, nameOk: false };
+const ACC = { friends: [], requests: [], sent: [], loaded: false, off: false, seen: new Set(), queue: [], results: [], checkT: 0, searchT: 0, nameOk: false };
 const acctEl = $('#acct'), acctBody = $('#acct-body'), acctSt = $('#acct-st');
 async function accountApi(a, body = {}) {
   try {
@@ -5548,6 +5548,29 @@ const friendRow = n => {
   const hosting = NET.mode === 'host' && NET.code;
   return `<li><b>${esc(n)}</b><button type="button" class="pbtn" data-a="invite" data-n="${esc(n)}"${hosting ? '' : ' disabled title="Make an online room first"'}>Invite</button><button type="button" class="pbtn ghost" data-a="remove" data-n="${esc(n)}" aria-label="Remove ${esc(n)}">✕</button></li>`;
 };
+const reqRow = n => `<li><b>${esc(n)}</b><span class="note">wants to be friends</span><button type="button" class="pbtn" data-a="racc" data-n="${esc(n)}">Accept</button><button type="button" class="pbtn ghost" data-a="rdec" data-n="${esc(n)}">Decline</button></li>`;
+const lc = a => new Set(a.map(n => n.toLowerCase()));
+// Takes the lists the server sends back; tells you when someone accepted your request
+function setLists(d) {
+  if (!d) return;
+  if (d.friends) {
+    const had = lc(ACC.friends);
+    if (ACC.loaded) for (const n of d.friends) if (!had.has(n.toLowerCase()) && lc(ACC.sent).has(n.toLowerCase())) achToast(`${n} accepted your friend request`, 'You can invite each other to rooms now.');
+    ACC.friends = d.friends; ACC.loaded = true;
+    if (!d.sent) { const fr = lc(d.friends); ACC.sent = ACC.sent.filter(n => !fr.has(n.toLowerCase())); }
+  }
+  if (d.requests) ACC.requests = d.requests;
+  if (d.sent) ACC.sent = d.sent;
+}
+// Redraws the lists without touching the search box you might be typing in
+function renderLists() {
+  const rq = $('#acct-rq'), fr = $('#acct-fr'); if (!rq || !fr) return;
+  rq.hidden = !ACC.requests.length;
+  rq.innerHTML = ACC.requests.length ? `<h4 style="margin:10px 0 0">Friend requests (${ACC.requests.length})</h4><ul class="flist">${ACC.requests.map(reqRow).join('')}</ul>` : '';
+  $('#acct-frn').textContent = ACC.friends.length;
+  fr.innerHTML = ACC.friends.length ? ACC.friends.map(friendRow).join('') : '<li class="note">No friends yet. Search for their username above and send a friend request.</li>';
+  renderResults();
+}
 function renderAcct() {
   if (ACC.off) { acctBody.innerHTML = `<p>Accounts aren't switched on for this website yet, so usernames and friends can't be saved. You can still play, and play online with a room code.</p>`; return; }
   if (!ACCT) {
@@ -5560,19 +5583,27 @@ function renderAcct() {
   acctBody.innerHTML = `<p>You're <b>${esc(ACCT.name)}</b>.</p>
     <label for="acct-q">Find a friend</label><input id="acct-q" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Type their username">
     <ul class="flist" id="acct-res"></ul>
-    <h4 style="margin:10px 0 0">Friends (${ACC.friends.length})</h4>
+    <div id="acct-rq" hidden></div>
+    <h4 style="margin:10px 0 0">Friends (<span id="acct-frn">0</span>)</h4>
     <p class="note">${hosting ? `Your room is <b>${esc(NET.code)}</b>. Tap Invite to ask a friend to join.` : 'Make an online room (Play online → Host) to invite friends to it.'}</p>
-    <ul class="flist" id="acct-fr">${ACC.friends.length ? ACC.friends.map(friendRow).join('') : '<li class="note">No friends yet. Search for their username above.</li>'}</ul>`;
-  renderResults();
+    <ul class="flist" id="acct-fr"></ul>`;
+  renderLists();
 }
 function renderResults() {
   const el = $('#acct-res'); if (!el) return;
-  const fr = new Set(ACC.friends.map(n => n.toLowerCase()));
-  el.innerHTML = ACC.results.map(n => `<li><b>${esc(n)}</b>${fr.has(n.toLowerCase()) ? '<span class="note">✓ Friend</span>' : `<button type="button" class="pbtn" data-a="add" data-n="${esc(n)}">Add friend</button>`}</li>`).join('');
+  const fr = lc(ACC.friends), rq = lc(ACC.requests), sent = lc(ACC.sent);
+  el.innerHTML = ACC.results.map(n => {
+    const k = n.toLowerCase();
+    const right = fr.has(k) ? '<span class="note">✓ Friend</span>'
+      : rq.has(k) ? `<span class="note">wants to be friends</span><button type="button" class="pbtn" data-a="racc" data-n="${esc(n)}">Accept</button>`
+      : sent.has(k) ? '<span class="note">Requested</span>'
+      : `<button type="button" class="pbtn" data-a="add" data-n="${esc(n)}">Add friend</button>`;
+    return `<li><b>${esc(n)}</b>${right}</li>`;
+  }).join('');
 }
 async function openAcct() {
   acctEl.hidden = false; acctStatus(''); renderAcct();
-  if (ACCT) { const d = await accountApi('me'); if (d.ok) ACC.friends = d.friends; else if (!ACC.off) acctStatus(d.reason, 'bad'); renderAcct(); }
+  if (ACCT) { const d = await accountApi('me'); if (d.ok) setLists(d); else if (!ACC.off) acctStatus(d.reason, 'bad'); renderAcct(); }
   else if (!ACC.off) { await accountApi('search', { q: '' }); renderAcct(); }
   const f = acctEl.querySelector('input'); if (f) setTimeout(() => f.focus(), 0);
 }
@@ -5611,11 +5642,18 @@ acctEl.addEventListener('click', async e => {
     b.disabled = true; acctStatus('Creating your username…');
     const d = await accountApi('register', { name: $('#acct-name').value });
     if (!d.ok) { acctStatus(d.reason, 'bad'); b.disabled = false; return; }
-    ACCT = { name: d.name, token: d.token }; store.set(ACCT_KEY, ACCT); ACC.friends = []; useAccountName();
+    ACCT = { name: d.name, token: d.token }; store.set(ACCT_KEY, ACCT); ACC.friends = []; ACC.requests = []; ACC.sent = []; ACC.loaded = true; useAccountName();
     renderAcct(); acctStatus(`Welcome, ${d.name}! Now find your friends.`, 'good'); playSfx('legend'); return;
   }
-  if (a === 'add') { const d = await accountApi('add', { friend: n }); if (d.ok) { ACC.friends = d.friends; renderAcct(); acctStatus(`${n} is on your friends list.`, 'good'); } else acctStatus(d.reason, 'bad'); return; }
-  if (a === 'remove') { const d = await accountApi('remove', { friend: n }); if (d.ok) { ACC.friends = d.friends; renderAcct(); acctStatus(`${n} was removed.`); } else acctStatus(d.reason, 'bad'); return; }
+  if (a === 'add') {
+    b.disabled = true; const d = await accountApi('add', { friend: n });
+    if (!d.ok) { acctStatus(d.reason, 'bad'); b.disabled = false; return; }
+    setLists(d); renderLists();
+    acctStatus(d.accepted ? `${d.name} had already asked, so you're friends now!` : d.already ? `${d.name} is already your friend.` : `Friend request sent to ${d.name}. They'll be your friend once they accept.`, 'good');
+    return;
+  }
+  if (a === 'racc' || a === 'rdec') { await respondRequest(n, a === 'racc'); return; }
+  if (a === 'remove') { const d = await accountApi('remove', { friend: n }); if (d.ok) { setLists(d); renderLists(); acctStatus(`${n} was removed.`); } else acctStatus(d.reason, 'bad'); return; }
   if (a === 'invite') {
     if (!(NET.mode === 'host' && NET.code)) { acctStatus('Make an online room first.', 'bad'); return; }
     const d = await accountApi('invite', { to: n, code: NET.code });
@@ -5626,9 +5664,23 @@ acctEl.addEventListener('click', async e => {
 const invEl = $('#invite');
 function showNextInvite() {
   if (!invEl.hidden || !ACC.queue.length) return;
-  const inv = ACC.queue[0]; $('#inv-from').textContent = inv.from; $('#inv-code').textContent = inv.code; invEl.hidden = false; playSfx('join');
+  const inv = ACC.queue[0];
+  $('#inv-msg').innerHTML = inv.type === 'friend' ? `<b id="inv-from"></b> has requested to be friends.` : `<b id="inv-from"></b> invited you to play in their room <span id="inv-code"></span>.`;
+  $('#inv-from').textContent = inv.from; if (inv.type !== 'friend') $('#inv-code').textContent = inv.code;
+  invEl.dataset.kind = inv.type || 'invite'; invEl.hidden = false; playSfx('join');
+}
+async function respondRequest(from, accept) {
+  ACC.queue = ACC.queue.filter(q => !(q.type === 'friend' && q.from.toLowerCase() === from.toLowerCase()));
+  if (!invEl.hidden && invEl.dataset.kind === 'friend' && $('#inv-from').textContent.toLowerCase() === from.toLowerCase()) { invEl.hidden = true; setTimeout(showNextInvite, 300); }
+  const d = await accountApi('respond', { from, accept });
+  ACC.seen.delete('rq|' + from.toLowerCase()); // so a new request later pops up again
+  setLists(d); renderLists();
+  const msg = d.ok ? (accept ? `You and ${d.name} are friends now!` : `You declined ${d.name}'s friend request.`) : d.reason;
+  if (!acctEl.hidden) acctStatus(msg, d.ok ? 'good' : 'bad'); else if (d.ok && accept) achToast(`You and ${d.name} are friends now!`, 'You can invite each other to rooms.');
+  return d;
 }
 async function answerInvite(accept) {
+  if (ACC.queue[0] && ACC.queue[0].type === 'friend') { await respondRequest(ACC.queue[0].from, accept); return; }
   const inv = ACC.queue.shift(); invEl.hidden = true; if (!inv) return;
   const d = await accountApi('answer', { from: inv.from, accept });
   if (accept) {
@@ -5645,6 +5697,12 @@ $('#inv-no').addEventListener('click', () => answerInvite(false));
 async function pollInvites() {
   if (!ACCT || ACC.off || document.visibilityState === 'hidden') return;
   const d = await accountApi('invites'); if (!d.ok) return;
+  setLists(d); if (!acctEl.hidden) renderLists();
+  const want = lc(d.requests || []);
+  for (const k of [...ACC.seen]) if (k.startsWith('rq|') && !want.has(k.slice(3))) ACC.seen.delete(k);
+  ACC.queue = ACC.queue.filter(q => q.type !== 'friend' || want.has(q.from.toLowerCase()));
+  if (!invEl.hidden && invEl.dataset.kind === 'friend' && !want.has($('#inv-from').textContent.toLowerCase())) invEl.hidden = true;
+  for (const n of d.requests || []) { const k = 'rq|' + n.toLowerCase(); if (!ACC.seen.has(k)) { ACC.seen.add(k); ACC.queue.push({ type: 'friend', from: n }); } }
   for (const inv of d.invites) { const k = inv.from + '|' + inv.code + '|' + inv.at; if (!ACC.seen.has(k)) { ACC.seen.add(k); if (!(NET.mode === 'client' && NET.code === inv.code)) ACC.queue.push(inv); } }
   showNextInvite();
 }

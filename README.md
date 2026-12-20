@@ -125,7 +125,9 @@ Click **👥 Friends** at the top of the page. The first time you visit, the gam
 - Offensive words are blocked, even when they're disguised with numbers or symbols (like `5h1t` or `f.u.c.k`). Normal words that happen to contain one (like Peacock, Therapist or Torpedo) are allowed.
 - There are no passwords: your browser keeps a secret key that proves the username is yours. Clearing the site's data or switching browsers loses it.
 
-Search for a friend's username and click **Add friend**. When you host an online room, each friend on your list has an **Invite** button. They get a popup (within a few seconds, if the game is open) and can **Accept**, which puts them straight into your room, or **Decline**. Invites expire after 10 minutes.
+Search for a friend's username and click **Add friend**. That sends them a friend request: a popup says *"<you> has requested to be friends"* with **Accept** and **Decline** (it also waits under **Friend requests** in their Friends window). Once they accept, you're on each other's lists; if they decline, you can ask again later. If someone already asked you, clicking **Add friend** on them just accepts. Removing a friend (✕) removes you from their list too.
+
+When you host an online room, each friend on your list has an **Invite** button. They get a popup (within a few seconds, if the game is open) and can **Accept**, which puts them straight into your room, or **Decline**. Invites expire after 10 minutes.
 
 **Setting it up (once, for whoever runs the site):** accounts need a small database. Vercel lists databases in its **Marketplace** (there may be no Storage tab):
 
