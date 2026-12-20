@@ -127,7 +127,14 @@ Click **👥 Friends** at the top of the page. The first time you visit, the gam
 
 Search for a friend's username and click **Add friend**. When you host an online room, each friend on your list has an **Invite** button. They get a popup (within a few seconds, if the game is open) and can **Accept**, which puts them straight into your room, or **Decline**. Invites expire after 10 minutes.
 
-**Setting it up (once, for whoever runs the site):** accounts need a small database. In Vercel, open the project → **Storage** → **Create Database** → **Upstash for Redis** (the free plan is plenty) → connect it to this project, then redeploy. That adds the `KV_REST_API_URL` and `KV_REST_API_TOKEN` environment variables automatically, and `api/account.js` uses them. Until then the Friends button says accounts aren't switched on, and everything else works as before.
+**Setting it up (once, for whoever runs the site):** accounts need a small database. Vercel lists databases in its **Marketplace** (there may be no Storage tab):
+
+1. Open https://vercel.com/marketplace/upstash/upstash-kv (or in the Vercel dashboard, **Marketplace** / **Integrations** → search **Upstash**) and click **Install**.
+2. Let Vercel manage the Upstash account (or connect your own), pick the free plan, and create the database.
+3. Connect it to this project (all environments). That adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` to the project's environment variables.
+4. Redeploy (Deployments → ⋯ on the latest one → **Redeploy**).
+
+Another way: make a free Redis database at upstash.com, copy its **REST URL** and **REST token**, and add them in Vercel → the project → **Settings** → **Environment Variables** as `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, then redeploy. `api/account.js` accepts either pair. Until one is set, the Friends button says accounts aren't switched on, and everything else works as before.
 
 ## Online play
 
