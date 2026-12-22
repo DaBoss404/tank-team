@@ -160,6 +160,13 @@ To turn the relay on (free Cloudflare account):
 2. In Vercel, open the project → **Settings → Environment Variables** and add `CLOUDFLARE_TURN_KEY_ID` (the Turn Token ID) and `CLOUDFLARE_TURN_API_TOKEN` (the API Token), for Production and Preview.
 3. Redeploy (Deployments → ⋯ → **Redeploy**). Then open the site, click **Play online**, and check it says "Internet relay on".
 
-Metered.ca works too: set `METERED_DOMAIN` (for example `yourapp.metered.live`) and `METERED_API_KEY` instead.
+**No credit card? Use Metered instead.** Cloudflare asks for a card on file even for its free amount. Metered's free plan doesn't need one:
+
+1. Sign up at metered.ca and choose the free plan. Your app gets an address like `yourapp.metered.live`.
+2. In the Metered dashboard, open **TURN Server** and copy the **API key**.
+3. In Vercel → **Settings → Environment Variables**, add `METERED_DOMAIN` (for example `yourapp.metered.live`) and `METERED_API_KEY` (the API key), for Production and Preview.
+4. Redeploy, then check **Play online** says "Internet relay on".
+
+If both are set, Cloudflare is used.
 
 Online play uses [PeerJS](https://peerjs.com/) (MIT licensed, bundled as `peerjs.min.js`; license in `peerjs.LICENSE`) to connect browsers directly, with its free public server used only to introduce players to each other. Some strict school or office networks block direct connections; if a friend can't connect, try a different network.
