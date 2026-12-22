@@ -86,7 +86,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .achlist li.got{opacity:1;border-color:#8a6d1f;background:rgba(242,185,15,.08)}
 .achlist li .ic{grid-row:span 2;font-size:20px;text-align:center}
 .achlist li b{font-size:14px}.achlist li span{font-size:12px;color:var(--muted)}
-#overlay{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:clamp(10px,1.6cqw,17px)}
+#overlay{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:clamp(10px,2.4cqh,17px)}
 #legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 22px;font-size:12px;color:var(--muted)}
 #legend > div{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:center}
 #legend strong{color:var(--ink);font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-size:10px}
@@ -294,15 +294,15 @@ body.display .hgroup.net{transition:opacity .4s}
 body.display.playing:not(.peek) .hgroup.net{opacity:0;pointer-events:none}
 #h-room{display:none;font-family:var(--display);letter-spacing:.08em;color:var(--accent)}
 body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user-select:none;padding:4px 6px;margin:-4px -6px}
-.panel.lobby{max-width:92%;width:92%;gap:1.1em;font-size:1.15em}
+.panel.lobby{max-width:92%;width:92%;gap:.8em;font-size:1.1em;max-height:96%;overflow:auto;pointer-events:auto}
 .lobby-top{display:flex;gap:2em;align-items:center}
 .lobby-top .qrbig img{width:clamp(120px,24cqh,260px);height:clamp(120px,24cqh,260px);image-rendering:pixelated;background:#fff;padding:6px;border-radius:6px;display:block}
 .lobby .lbl{font-size:.8em}
-.lobby .bigcode{cursor:pointer;user-select:none;-webkit-user-select:none;pointer-events:auto;font:400 clamp(36px,7cqw,96px)/1 var(--display);letter-spacing:.14em;color:var(--accent)}
+.lobby .bigcode{cursor:pointer;user-select:none;-webkit-user-select:none;pointer-events:auto;font:400 clamp(36px,10.5cqh,96px)/1 var(--display);letter-spacing:.14em;color:var(--accent)}
 .lobby .slots{grid-template-columns:repeat(4,1fr)}
-.lobby .lslot{border:2px dashed #4a3e2f;border-radius:6px;padding:.8em;display:flex;flex-direction:column;gap:.3em;min-height:5.2em}
+.lobby .lslot{border:2px dashed #4a3e2f;border-radius:6px;padding:.5em .7em;display:flex;flex-direction:column;gap:.15em;min-height:3.6em}
 .lobby .lslot.on{border-style:solid;border-color:var(--c)}
-.lobby .lslot .pn{font:400 1.6em var(--display);color:var(--c)}
+.lobby .lslot .pn{font:400 1.35em var(--display);color:var(--c)}
 .lobby .lslot .st{color:var(--muted)}
 .lobby .lslot.on .st{color:var(--ink)}
 .lobby .full{color:var(--p1);font-weight:700}
@@ -410,7 +410,9 @@ body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user
 (() => {
 'use strict';
 // ---------- constants ----------
-const TS = 40, R = 14, TAU = Math.PI * 2, VW = 960, VH = 640; // VW x VH: what the screen shows
+const TS = 40, R = 14, TAU = Math.PI * 2, VH = 640; // VW x VH: what the screen shows
+let VW = 960; // 960 is a normal level's width; on wide screens the view gets wider so the game fills the screen (see resize)
+const VW_MIN = 960, VW_MAX = 1440;
 let COLS = 24, ROWS = 16, W = TS * COLS, H = TS * ROWS; // the world: one screen, or a giant Battle Royale map
 function setWorld(cols, rows) { if (cols === COLS && rows === ROWS) return; COLS = cols; ROWS = rows; W = TS * COLS; H = TS * ROWS; staticDirty = true; }
 const PSPEED = 105, PBS = 255, PMAX = 5, PCD = 0.16, MINE_R = 72, STEP = 4;
@@ -1017,6 +1019,8 @@ const frameEl = $('#frame'), wrapEl = $('#wrap'), ov = $('#overlay');
 let RS = 1, staticDirty = true;
 function resize() {
   const aw = wrapEl.clientWidth, ah = wrapEl.clientHeight;
+  const wide = !(typeof DEMO !== 'undefined' && DEMO.on) && !(typeof PAD !== 'undefined' && PAD.mode);
+  VW = wide ? clamp(Math.round(VH * aw / Math.max(1, ah)), VW_MIN, VW_MAX) : VW_MIN;
   const s = Math.max(0.2, Math.min(aw / VW, ah / VH));
   frameEl.style.width = Math.floor(VW * s) + 'px';
   frameEl.style.height = Math.floor(VH * s) + 'px';
@@ -1235,7 +1239,7 @@ const kb = { keys: new Set(), pressed: new Set(), mx: W / 2, my: H / 2, click: f
 function syncMouse() {
   if (kb.vx === undefined) return;
   if (typeof CAM !== 'undefined' && CAM.on) { kb.mx = (kb.vx - VW / 2) / CAM.z + CAM.cx; kb.my = (kb.vy - VH / 2) / CAM.z + CAM.cy; }
-  else { kb.mx = kb.vx; kb.my = kb.vy; }
+  else { const [ox, oy] = typeof viewOff === 'function' ? viewOff() : [0, 0]; kb.mx = kb.vx - ox; kb.my = kb.vy - oy; }
 }
 const PREVENT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab']);
 const typing = e => { const t = e.target; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
@@ -4515,6 +4519,26 @@ function aimPath(t, bounces = 1, maxLen = 260) {
   pts.push([o.x, o.y]); return pts;
 }
 const GLYPH_FONT = '700 11px "Chakra Petch", system-ui, sans-serif';
+// Where the map sits on a screen wider (or taller) than it, when the camera isn't following anyone
+const viewOff = () => [Math.max(0, (VW - W) / 2), Math.max(0, (VH - H) / 2)];
+// The space around the map on wide screens: darker trampled sand with a wooden rim, so it reads as "outside the arena"
+let tableCv = null, tableKey = '';
+function drawTable(c, ox, oy) {
+  const key = [VW, W, H, RS].join();
+  if (key !== tableKey) {
+    tableKey = key; tableCv = tableCv || document.createElement('canvas');
+    tableCv.width = Math.round(VW * RS); tableCv.height = Math.round(VH * RS);
+    const t = tableCv.getContext('2d'); t.setTransform(RS, 0, 0, RS, 0, 0);
+    t.fillStyle = '#b39a70'; t.fillRect(0, 0, VW, VH);
+    for (let y = 0; y < VH; y += TS) for (let x = ((ox % TS) + TS) % TS - TS; x < VW; x += TS) if (((x - ox) / TS + y / TS) % 2 === 0) { t.fillStyle = 'rgba(90,64,34,.07)'; t.fillRect(x, y, TS, TS); }
+    const rng = seeded(4242);
+    for (let i = 0; i < VW * VH / 260; i++) { t.fillStyle = `rgba(${rng() < .5 ? '80,56,28' : '240,228,200'},${.06 + rng() * .08})`; t.fillRect(rng() * VW, rng() * VH, 1 + rng() * 2, 1 + rng()); }
+    t.save(); t.shadowColor = 'rgba(0,0,0,.45)'; t.shadowBlur = 18;
+    t.fillStyle = '#5a3d22'; t.fillRect(ox - 9, oy - 9, W + 18, H + 18); t.restore();
+    t.strokeStyle = '#7a5531'; t.lineWidth = 2; t.strokeRect(ox - 6, oy - 6, W + 12, H + 12);
+  }
+  c.drawImage(tableCv, 0, 0, VW, VH);
+}
 function render() {
   if (staticDirty) { drawStatic(); staticDirty = false; }
   const c = ctx;
@@ -4522,6 +4546,7 @@ function render() {
   c.clearRect(0, 0, VW, VH);
   if (DEMO.on) { c.translate(VW / 2, VH / 2); c.scale(DEMO.z, DEMO.z); c.translate(-DEMO.cx, -DEMO.cy); } // demo camera
   else if (CAM.on) { c.translate(VW / 2, VH / 2); c.scale(CAM.z, CAM.z); c.translate(-CAM.cx, -CAM.cy); } // follow camera (Battle Royale)
+  else { const [ox, oy] = viewOff(); if (ox || oy) { drawTable(c, ox, oy); c.translate(ox, oy); } } // wide screen: the map sits in the middle
   const sx = G.shake ? rnd(-G.shake, G.shake) * .5 : 0, sy = G.shake ? rnd(-G.shake, G.shake) * .5 : 0;
   c.translate(sx, sy);
   c.drawImage(scv, -2, -2, W + 4, H + 4);
@@ -4871,11 +4896,32 @@ function drawTitleScene() {
     const cols = [...COLORS.slice(0, 4).map(c => c[1]), ETYPES.a.color, ETYPES.e.color, ETYPES.f.color, ETYPES.c.color];
     cols.forEach((col, i) => parade.push({ x: i * 130 - 80, y: i % 2 ? 590 : 600, body: 0, turret: 0, tread: 0, recoil: 0, col, i }));
   }
+  const [ox] = viewOff(), x0 = -ox - 80, x1 = W + ox + 60; // on wide screens the parade uses the whole width
   for (const t of parade) {
-    t.x += 0.6; if (t.x > W + 60) t.x -= W + 160; t.tread += .6;
+    if (t.dead > 0) { t.dead -= 1 / 60; if (t.dead <= 0) t.x = x0 - 20; continue; } // comes back from the left
+    t.x += 0.6; if (t.x > x1) t.x = x0; if (t.x < x0 - 40) t.x = x0; t.tread += .6;
     t.turret = Math.sin(G.time * .8 + t.i) * .6;
     drawTank(t, t.col, 'rgba(20,14,8,.85)', 1);
   }
+  for (let i = paradeBooms.length - 1; i >= 0; i--) {
+    const b = paradeBooms[i]; b.t += 1 / 60; if (b.t > 1.4) { paradeBooms.splice(i, 1); continue; }
+    const c = ctx, k = Math.min(1, b.t / .35);
+    if (b.t < .5) { c.globalAlpha = 1 - b.t / .5; c.fillStyle = '#ffd166'; c.beginPath(); c.arc(b.x, b.y, 10 + k * 46, 0, TAU); c.fill(); c.fillStyle = '#ff7a2e'; c.beginPath(); c.arc(b.x, b.y, 6 + k * 30, 0, TAU); c.fill(); }
+    for (const d of b.bits) { const tt = Math.min(b.t, 1); c.globalAlpha = Math.max(0, 1 - b.t / 1.4); c.fillStyle = d.c; c.fillRect(b.x + d.vx * tt - d.s / 2, b.y + d.vy * tt + 60 * tt * tt - d.s / 2, d.s, d.s); }
+    c.globalAlpha = Math.max(0, .5 - b.t / 2.8); c.fillStyle = '#3a2a1a'; c.beginPath(); c.ellipse(b.x, b.y + 8, 26, 10, 0, 0, TAU); c.fill(); c.globalAlpha = 1;
+  }
+}
+// The parade tank under a map point, if any
+const paradeAt = (x, y) => parade.find(t => !(t.dead > 0) && Math.hypot(t.x - x, t.y - y) < 26);
+const paradeBooms = [];
+function paradeClick() {
+  if (G.state !== 'title' || DEMO.on) { if (cv.style.cursor) cv.style.cursor = ''; return; }
+  const hit = paradeAt(kb.mx, kb.my);
+  const cur = hit ? 'pointer' : ''; if (cv.style.cursor !== cur) cv.style.cursor = cur;
+  if (!kb.click || !hit) return;
+  hit.dead = 2.5 + Math.random() * 1.5;
+  paradeBooms.push({ x: hit.x, y: hit.y, t: 0, bits: Array.from({ length: 14 }, () => { const a = Math.random() * TAU, v = 40 + Math.random() * 110; return { vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, s: 3 + Math.random() * 4, c: Math.random() < .5 ? hit.col : '#3a2a1a' }; }) });
+  G.shake = Math.max(G.shake || 0, 6); sfx('boom');
 }
 
 // ---------- HUD + overlay ----------
@@ -4946,7 +4992,8 @@ function shownSlots() {
   const cap = slotCap(), out = [];
   for (let i = 0; i < cap; i++) if (G.slots[i] && !isBot(G.slots[i].dev)) out.push(i);
   let open = 0;
-  for (let i = 0; i < cap && (out.length < 4 || open < 1); i++) if (!G.slots[i]) { out.push(i); open++; }
+  const want = cap <= 8 ? cap : 4; // a normal online room shows all 8 spots; Battle Royale shows 4 plus one open
+  for (let i = 0; i < cap && (out.length < want || open < 1); i++) if (!G.slots[i]) { out.push(i); open++; }
   return out.sort((a, b) => a - b);
 }
 const MODES = [['coop', 'Co-op'], ['vs', 'Versus'], ['team', 'Teams'], ['br', 'Battle Royale']];
@@ -5369,7 +5416,7 @@ function startPadMode(code) {
   store.set('rr-last-room', code);
   try { sessionStorage.setItem('rr-pad', code); } catch (e) {}
   if (/^#pad=/.test(location.hash)) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-  PAD.mode = true; PAD.code = code; PAD.retries = 0; enableTouch(); document.body.classList.add('padmode'); requestWake();
+  PAD.mode = true; PAD.code = code; PAD.retries = 0; enableTouch(); document.body.classList.add('padmode'); requestWake(); $('#fs-btn').hidden = true; resize();
   closeNet(); $('#pad-retry').hidden = true; PAD.msg = ''; PAD.err = '';
   joinRoom(code);
 }
@@ -5437,7 +5484,7 @@ function enterDisplayMode() {
 function exitDisplayMode() {
   NET.display = false;
   document.body.classList.remove('display', 'playing', 'peek');
-  $('#fs-btn').hidden = true; releaseWake();
+  $('#fs-btn').hidden = !canFullscreen() || PAD.mode; releaseWake();
   if (TOUCH.capable) enableTouch();
   lastOv = null;
 }
@@ -5450,7 +5497,7 @@ function lobbyHTML() {
   const nameOf = sl => { if (tvPad(sl.dev)) return esc(padName(sl.dev)) + ' on the TV'; const p = NET.conns[sl.dev.split(':')[1]]; return p && p.name !== 'Player' ? esc(p.name) : 'Phone'; };
   const card = i => {
     const sl = G.slots[i];
-    if (!sl) return `<div class="lslot" style="--c:var(--p${i + 1}, ${COLORS[i % COLORS.length][1]})"><div class="pn">P${i + 1}</div><div class="st">Open · press A on a phone or controller</div></div>`;
+    if (!sl) return `<div class="lslot" style="--c:var(--p${i + 1}, ${COLORS[i % COLORS.length][1]})"><div class="pn">P${i + 1}</div><div class="st">Open · press A to join</div></div>`;
     const col = COLORS[sl.color];
     return `<div class="lslot on" style="--c:${col[1]}"><div class="pn">P${i + 1} ✓</div><div class="st">${nameOf(sl)} · ${col[0]}</div><div class="st">${CHASSIS[slotChassis(i)].name}</div>${tvPad(sl.dev) ? '<div class="st">LB / RB tank · D-pad color</div>' : ''}${inTeam() ? `<div class="st" style="color:${TEAMS[teamOf(i)][1]}"><b>Team ${TEAMS[teamOf(i)][0]}</b></div>` : ''}</div>`;
   };
@@ -5479,6 +5526,7 @@ function toggleFullscreen() {
   } catch (e) {}
 }
 $('#fs-btn').addEventListener('click', () => { $('#fs-btn').blur(); toggleFullscreen(); });
+$('#fs-btn').hidden = !canFullscreen() || PAD.mode;
 for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => {
   lastCust = ''; resize();
   $('#fs-btn').textContent = document.fullscreenElement || document.webkitFullscreenElement ? 'Exit full screen' : 'Full screen';
@@ -5507,7 +5555,7 @@ function frame(now) {
   G.skSig = JSON.stringify(G.skills);
   if (!DEMO.on) checkAch(dt);
   if (DEMO.on) { demoFrame(dt); endInputFrame(); requestAnimationFrame(frame); return; }
-  pollPads(); buildInputs(); applyPending(); touchFire(); updateTouchUi(); if (NET.display) stripLocalInputs();
+  pollPads(); buildInputs(); applyPending(); touchFire(); updateTouchUi(); paradeClick(); if (NET.display) stripLocalInputs();
   if (G.state === 'intro' && G.level > BEST.level && G.slots.some(sl => sl && isMine(sl.dev))) { const before = unlockedChassis(); BEST.level = G.level; saveBest(before); }
   if (NET.mode !== 'off') for (const dev in INP) if (INP[dev].voice) { toggleVoice(); break; }
   if (kb.pressed.has('KeyM')) setMusic(!MUSIC.on);
@@ -5722,7 +5770,7 @@ setTimeout(async () => {
   const d = await accountApi('search', { q: '' });
   if (d.ok && !ACCT && acctEl.hidden) openAcct();
 }, 700);
-if (location.hash === '#debug') window.RR_DEBUG = { brDims, slotChassis, pvpBanned, NET, playStream, routeVoice, CAM, G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS, CHASSIS, ETYPES, SKINS, R, drawStyledTank, drawLine, setCtx: c => { const o = ctx; ctx = c; return o; } };
+if (location.hash === '#debug') window.RR_DEBUG = { view: () => ({ VW, VH, off: viewOff(), mx: kb.mx, my: kb.my }), parade, paradeBooms, brDims, slotChassis, pvpBanned, NET, playStream, routeVoice, CAM, G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS, CHASSIS, ETYPES, SKINS, R, drawStyledTank, drawLine, setCtx: c => { const o = ctx; ctx = c; return o; } };
 resize(); renderNet();
 if (DEMO.on) startDemo(); else { let again = null; try { again = sessionStorage.getItem('rr-pad'); } catch (e) {}
   const m = /^#pad=([A-Za-z0-9]{5})$/.exec(location.hash); if (m) startPadMode(m[1]); else if (again) startPadMode(again); else { const last = store.get('rr-last-room', ''); if (typeof last === 'string' && /^[A-Z0-9]{5}$/.test(last)) codeIn.value = last; } }

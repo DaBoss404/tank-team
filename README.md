@@ -10,6 +10,10 @@ There are also 17 elite tanks, each with its own special gun: Prism (bouncing la
 
 Pick your tank on the title screen with LB/RB, Z/C or the arrow buttons. Only the host starts the game: other players, online or on phones, wait for the host to press Start.
 
+**Fills the screen:** on wide screens (most laptops) the view gets wider so there are no black bars: normal levels sit in the middle on a sandy tabletop with a wooden rim, and bigger maps (8 players, Battle Royale) show more of the map. Click **Full screen** at the top to hide the browser's bars too.
+
+On the title screen, click (or tap) a tank in the parade driving along the bottom to blow it up. It drives back in a few seconds later.
+
 Every tank has its own skin (barrel shape, hull pattern and turret emblem), so you can tell them apart at a glance; elite tanks have gold trim, and enemy versions wear the same skin as the playable one.
 
 **Achievements:** 18 achievements (open them with the 🏆 button on the title screen or in the garage), such as 25 total kills, unlocking your first tank, reaching level 50, beating an elite boss, 1,000 total kills, winning Versus, Teams and Battle Royale, and spiking a tank with the Fisherman. A banner pops up when you earn one (on phones too, and the TV announces what each player earned), and the list shows your progress toward each one. They are saved on the device of the player who earned them (in TV mode, on that player's phone, where the garage shows them). Unlocking every tank with a cheat is fine, but god mode, a starting level or extra lives pause achievements. Earning all of them unlocks Omega.
@@ -81,7 +85,7 @@ One device shows the game on the TV and runs it; up to 8 players use phones as c
 1. On the iPad (Safari) or laptop, open the site and click **Play online → Host as display only (TV)**.
 2. Put that screen on the TV:
    - **iPad:** Control Center → Screen Mirroring → your Apple TV. Hold the iPad sideways. Tap **Full screen** at the top for a cleaner picture, or add the site to the Home Screen and open it from there.
-   - **Laptop:** plug it into the TV with HDMI and use the TV as a mirrored or extended display; drag the window there and click **Full screen**.
+   - **Laptop:** plug it into the TV with HDMI and use the TV as a mirrored or extended display; drag the window there and click **Full screen**. The TV lobby shows all 8 player spots.
 3. Each player scans the QR code on the TV with their phone camera (or opens the site, taps **Play online**, enters the room code and taps **Use this phone as a controller**).
 4. On each phone, tap **Join the game** (players get P1–P4 in order). While the TV shows the lobby, each phone shows a garage: a live demo of your tank in your color and shell trail, using its real weapon and special on practice targets (the camera zooms out to show more of the map when shots go far), plus color, trail and tank pickers. Tap a locked tank to watch it in the demo without picking it; it shows what unlocks it. Demo kills never count toward unlocks. Tap **Start game** when everyone is ready; the phone then switches to the controller. The controller has the two sticks, A (also lays mines), B, ☰ (pause) and **Leave room**. On a phone's title screen, **Be the controller for room …** rejoins the last room in one tap. The phones also pause (☰), resume (☰), quit to the lobby (B while paused), pick skills (stick + A) and restart after a game over (A). Nobody needs to touch the TV device.
 

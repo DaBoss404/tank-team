@@ -109,6 +109,31 @@ async function until(fn, ms = 5000) { const t0 = Date.now(); while (Date.now() -
     check('phones see it', await until(() => ph.evaluate(() => /Friendly fire · On/.test(document.querySelector('#padcust').textContent))));
     await ctx.close();
   }
+  // ---------- wide laptop screen: the game fills the width; click the title parade ----------
+  {
+    const ctx = await b.newContext({ viewport: { width: 1366, height: 768 } });
+    const w = await ctx.newPage(); w.on('pageerror', e => errs.push('wide ' + e.message));
+    await w.goto(URL + '#debug'); await wait(500);
+    const box = await w.evaluate(() => { const r = document.querySelector('#cv').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; });
+    const v = await w.evaluate(() => RR_DEBUG.view());
+    check('wide screen: the game fills (almost) the whole width', box.w > 1366 * .95 && v.VW > 960, JSON.stringify([box, v.VW]));
+    check('wide screen: there is a Full screen button', await w.evaluate(() => !document.querySelector('#fs-btn').hidden));
+    // mouse at the middle of the screen = middle of the map
+    await w.mouse.move(box.l + box.w / 2, box.t + box.h / 2); await wait(100);
+    const m = await w.evaluate(() => RR_DEBUG.view());
+    check('wide screen: the mouse points at the right spot on the map', Math.abs(m.mx - 480) < 4 && Math.abs(m.my - 320) < 4, JSON.stringify(m));
+    // put a parade tank on the left table area and click it
+    await w.evaluate(() => { const t = RR_DEBUG.parade[0]; t.x = -60; t.dead = 0; });
+    const tank = await w.evaluate(() => { const t = RR_DEBUG.parade[0], v = RR_DEBUG.view(); return { x: t.x + v.off[0], y: t.y + v.off[1], VW: v.VW }; });
+    const sx = box.l + tank.x / tank.VW * box.w, sy = box.t + tank.y / 640 * box.h;
+    await w.evaluate(() => { RR_DEBUG.parade[0].x = -60; }); await w.mouse.move(sx, sy); await wait(60);
+    check('title parade: the cursor becomes a pointer over a tank', await w.evaluate(() => document.querySelector('#cv').style.cursor === 'pointer'));
+    await w.evaluate(() => { RR_DEBUG.parade[0].x = -60; }); await w.mouse.click(sx, sy); await wait(100);
+    check('title parade: clicking a tank blows it up', await w.evaluate(() => RR_DEBUG.parade[0].dead > 0 && RR_DEBUG.paradeBooms.length > 0));
+    check('title parade: the blown-up tank comes back', await until(() => w.evaluate(() => !(RR_DEBUG.parade[0].dead > 0)), 6000));
+    check('title parade: clicking does not join a player', await w.evaluate(() => !RR_DEBUG.G.slots.some(Boolean)));
+    await ctx.close();
+  }
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   await b.close(); srv.close();
   console.log(`\n${passed} passed, ${failed} failed`);

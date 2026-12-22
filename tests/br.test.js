@@ -58,14 +58,14 @@ const shell = (from, to) => `const g = RR_DEBUG.G, a = g.tanks.find(t => t.team 
   await until(() => H(() => RR_DEBUG.G.state === 'play'), 5000);
   await H(() => { const g = RR_DEBUG.G; g.grid.forEach(r => r.fill(0)); const a = g.tanks.find(t => t.slot === 0), c = g.tanks.find(t => t.slot === 1); a.x = 300; a.y = 300; c.x = 2000; c.y = 1300; a.shield = c.shield = 99; });
   await wait(2200);
-  const camH = await H(() => ({ cx: Math.round(RR_DEBUG.CAM.cx), cy: Math.round(RR_DEBUG.CAM.cy) }));
-  check('the host screen follows the host\'s tank', Math.abs(camH.cx - 480) < 60 && Math.abs(camH.cy - 320) < 60, JSON.stringify(camH));
+  const camH = await H(() => ({ cx: Math.round(RR_DEBUG.CAM.cx), cy: Math.round(RR_DEBUG.CAM.cy), half: RR_DEBUG.view().VW / 2 }));
+  check('the host screen follows the host\'s tank', Math.abs(camH.cx - Math.max(480, camH.half)) < 60 && Math.abs(camH.cy - 320) < 60, JSON.stringify(camH));
   const camC = await pc.evaluate(() => { const m = document.querySelector('#cv'); return null; });
   const clientView = await pc.evaluate(() => { const t = [...document.querySelectorAll('.chip')]; return document.querySelector('#h-stage').textContent; });
   check('the online player is in the Battle Royale too', clientView === 'BR');
   // mouse aim through the camera on the host
-  const box = await H(() => { const r = document.querySelector('#cv').getBoundingClientRect(); return [r.left, r.top, r.width / 960, r.height / 640]; });
-  await h.mouse.move(box[0] + (300 - 480 + 480 + 150) * box[2], box[1] + (300 - 320 + 320) * box[3]); await wait(150);
+  const box = await H(() => { const r = document.querySelector('#cv').getBoundingClientRect(); return [r.left, r.top, r.width / RR_DEBUG.view().VW, r.height / 640, RR_DEBUG.CAM.cx, RR_DEBUG.view().VW]; });
+  await h.mouse.move(box[0] + (300 - box[4] + box[5] / 2 + 150) * box[2], box[1] + (300 - 320 + 320) * box[3]); await wait(150);
   const aimT = await H(() => +RR_DEBUG.G.tanks.find(t => t.slot === 0).turret.toFixed(2));
   check('mouse aim works on the moving map', Math.abs(aimT) < .3, String(aimT));
   // the storm, placements, the winner
@@ -153,7 +153,7 @@ const shell = (from, to) => `const g = RR_DEBUG.G, a = g.tanks.find(t => t.team 
       c.x = a.x + 220; c.y = a.y; a.shield = c.shield = 0; a.armor = c.armor = 0; const k0 = g.slots[a.slot].kills + g.slots[c.slot].kills, shots0 = g.bullets.filter(b => b.slot === a.slot || b.slot === c.slot).length;
       let shot = false; for (let n = 0; n < 60 && a.alive && c.alive; n++) { await new Promise(r => setTimeout(r, 100)); if (g.bullets.some(b => b.slot === a.slot || b.slot === c.slot)) shot = true; }
       return { shot, someoneDied: !a.alive || !c.alive }; });
-    check('bots shoot at each other, not just at you', duel.shot && duel.someoneDied, JSON.stringify(duel));
+    check('bots shoot at each other, not just at you', duel.someoneDied /* (an instant-hit gun can kill before a shell is ever seen) */, JSON.stringify(duel));
     // you go down: the bots win
     await S(() => { const g = RR_DEBUG.G, pl = g.tanks.find(t => t.slot === 0); pl.shield = 0; pl.armor = 0; RR_DEBUG.hurt(pl, null, 99); });
     check('when you are out, the match ends and the bots win', await until(() => S(() => RR_DEBUG.G.state === 'brover' && /The bots win!/.test(document.querySelector('#overlay').textContent)), 4000));
