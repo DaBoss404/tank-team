@@ -38,7 +38,7 @@ const shell = (from, to) => `const g = RR_DEBUG.G, a = g.tanks.find(t => t.team 
   check('− goes down to 2 and no lower', await H(() => /Players:\s*−\s*2\s*\+/.test(document.querySelector('#overlay .brn').textContent) && /1 bot fills/.test(document.querySelector('#overlay').textContent)));
   // an online player joins
   const pc = await ctx.newPage(); pc.on('pageerror', e => errs.push('client ' + e.message));
-  await pc.goto(URL); await wait(300); await pc.click('#net-btn'); await pc.fill('#net-code', code); await pc.click('#net-join');
+  await pc.goto(URL + '#debug'); await wait(300); await pc.click('#net-btn'); await pc.fill('#net-code', code); await pc.click('#net-join');
   await until(() => pc.evaluate(() => !document.querySelector('#leave-btn').hidden)); await pc.click('#net-close');
   await pc.keyboard.press('Space'); await wait(300);
   check('with 2 players set and 2 joined, no bots are needed', await H(() => /no bots needed/.test(document.querySelector('#overlay').textContent)));
@@ -52,6 +52,7 @@ const shell = (from, to) => `const g = RR_DEBUG.G, a = g.tanks.find(t => t.team 
   check('Battle Royale starts with 2 players', await until(() => H(() => RR_DEBUG.G.br && RR_DEBUG.G.state === 'intro')));
   const st = await H(() => { const g = RR_DEBUG.G; return { cols: g.grid[0].length, rows: g.grid.length, bots: g.tanks.filter(t => t.team === 'e').length, humans: g.tanks.filter(t => t.team === 'p').length, inZone: g.tanks.every(t => Math.hypot(t.x - g.br.cx, t.y - g.br.cy) < g.br.r) }; });
   check('giant map (60 x 40 tiles)', st.cols === 60 && st.rows === 40, JSON.stringify(st));
+  check('the online player gets the same map size and the final zone size', await until(() => pc.evaluate(() => RR_DEBUG.G.grid[0].length === 60 && RR_DEBUG.G.br && RR_DEBUG.G.br.rEnd === 230 && RR_DEBUG.G.br.wait === 30), 3000));
   check('no computer tanks, just the players', st.bots === 0 && st.humans === 2, JSON.stringify(st));
   check('everyone starts inside the zone', st.inZone);
   await until(() => H(() => RR_DEBUG.G.state === 'play'), 5000);
@@ -132,6 +133,12 @@ const shell = (from, to) => `const g = RR_DEBUG.G, a = g.tanks.find(t => t.team 
     const st = await S(() => { const g = RR_DEBUG.G, ps = g.tanks.filter(t => t.team === 'p' && !t.ally); let gap = 1e9; for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) gap = Math.min(gap, Math.hypot(ps[i].x - ps[j].x, ps[i].y - ps[j].y));
       return { tanks: ps.length, bots: g.slots.filter(s => s && s.dev.startsWith('bot:')).length, total: g.br.total, gap: Math.round(gap), chips: document.querySelectorAll('.hud-slots .chip').length }; });
     check('29 bots fill the room to 30 tanks', st.tanks === 30 && st.bots === 29 && st.total === 30, JSON.stringify(st));
+    const big = await S(() => { const g = RR_DEBUG.G, cells = g.grid.flat(); return { cols: g.grid[0].length, rows: g.grid.length, cover: cells.filter(v => v === 2).length / cells.length, wait: g.br.wait, dur: g.br.dur, rEnd: g.br.rEnd, sizes: [2, 10, 16, 20, 30].map(n => RR_DEBUG.brDims(n).join('x')), banner: document.querySelector('#overlay').textContent }; });
+    check('30 tanks get a much bigger map (96 x 64)', big.cols === 96 && big.rows === 64, JSON.stringify(big.sizes));
+    check('the map grows step by step with the crowd', big.sizes.join() === '60x40,60x40,74x49,81x54,96x64', big.sizes.join());
+    check('a bigger map still has crates spread all over it', big.cover > .03, big.cover.toFixed(3));
+    check('the zone waits and shrinks longer on the big map', big.wait > 30 && big.dur > 150 && big.rEnd > 230, JSON.stringify(big));
+    check('the intro says the map is bigger', /map is bigger \(96 x 64\)/.test(big.banner) && new RegExp('shrinking in ' + big.wait + ' seconds').test(big.banner), big.banner);
     check('nobody starts on top of anybody', st.gap > 80, JSON.stringify(st));
     check('bots do not get HUD chips', st.chips === 4, JSON.stringify(st));
     await until(() => S(() => RR_DEBUG.G.state === 'play'), 6000);

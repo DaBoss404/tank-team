@@ -41,12 +41,12 @@ Switch the mode to **Teams** (press X once more after Versus, or tap **Teams**) 
 
 ## Battle Royale
 
-The host picks **Battle Royale** on the title screen (in TV mode, on the TV) and presses Start. Right under the mode buttons, a **Players** counter (− / +) sets the match size from 2 to 30 (default 10). If fewer people join than that, bots fill the empty spots, so you can play alone. Bots drive and fight like players: they go after the nearest tank (including each other), keep their distance, and head back into the zone. If all the real players are out, the match ends and the bots win. It's players only, so it needs 2 to 4 players.
+The host picks **Battle Royale** on the title screen (in TV mode, on the TV) and presses Start. Right under the mode buttons, a **Players** counter (− / +) sets the match size from 2 to 30 (default 10). If fewer people join than that, bots fill the empty spots, so you can play alone. Bots drive and fight like players: they go after the nearest tank (including each other), keep their distance, and head back into the zone. If all the real players are out, the match ends and the bots win.
 
-- A giant map (60 x 40 tiles, six times a normal level), different every match, full of wooden blocks, crates and pits.
+- A giant map, different every match, full of wooden blocks, crates and pits. It grows with the number of tanks (players + bots): 60 x 40 tiles (six times a normal level) for up to 10 tanks, then bigger as the crowd grows, up to 96 x 64 for 30 (for example 74 x 49 for 16, 81 x 54 for 20). Bigger maps get the same amount of cover per tile.
 - Everyone who joined (and the bots) is dropped far apart on the map.
 - The screen follows your tank. With more than one player on the same screen (or on the TV), it zooms out to keep everyone in view; online players each follow their own tank. A minimap in the corner shows the zone and every tank.
-- The zone (purple ring) starts shrinking after 30 seconds. Stay outside it for 3 seconds and the storm destroys your tank.
+- The zone (purple ring) starts shrinking after 30 seconds and closes over 2½ minutes; on bigger maps it waits and shrinks longer (48 seconds and 4 minutes with 30 tanks) and the final circle is a bit bigger. Stay outside it for 3 seconds and the storm destroys your tank.
 - **Hacker** works differently here: its dart makes a rival work for you for 30 seconds. While hacked, they can't hurt you and you can't hurt them; when the timer runs out, they explode and you get the kill.
 - Last tank standing wins; everyone else gets their placement.
 
