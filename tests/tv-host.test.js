@@ -186,6 +186,35 @@ async function until(fn, ms = 4000) { const t0 = Date.now(); while (Date.now() -
     await ctx.close();
   }
 
+  // ---------- 2f. Xbox controller plugged into the TV itself ----------
+  {
+    const ctx = await b.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true });
+    await ctx.addInitScript({ path: path.join(__dirname, 'fakepeer.js') });
+    const tv3 = watch(await ctx.newPage(), 'tv-pad');
+    await tv3.addInitScript(() => { window.__pad = { index: 0, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e)', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad, null, null, null]; });
+    await tv3.goto(URL + '#debug'); await wait(300);
+    await tv3.click('#net-btn'); await tv3.click('#net-host-tv');
+    await until(() => tv3.evaluate(() => !!document.querySelector('.lobby .bigcode')));
+    const press = async n => { await tv3.evaluate(n => { window.__pad.buttons[n] = { pressed: true, value: 1 }; }, n); await wait(150); await tv3.evaluate(n => { window.__pad.buttons[n] = { pressed: false, value: 0 }; }, n); await wait(250); };
+    check('TV controller: the lobby says a controller plugged into the TV can play', /Xbox controller with this screen/.test(await tv3.textContent('.lobby')));
+    await tv3.keyboard.press('Enter'); await wait(250);
+    check('TV controller: the TV keyboard still cannot join', (await tv3.evaluate(() => RR_DEBUG.G.slots.filter(Boolean).length)) === 0);
+    await press(0);
+    check('TV controller: pressing A joins as P1', await until(() => tv3.evaluate(() => RR_DEBUG.G.slots[0] && RR_DEBUG.G.slots[0].dev === 'pad0')));
+    check('TV controller: the lobby card names it', await until(async () => /Xbox controller on the TV/.test(await tv3.textContent('.lobby'))), await tv3.textContent('.lobby .slots'));
+    const c0 = await tv3.evaluate(() => RR_DEBUG.G.slots[0].color);
+    await press(15);
+    check('TV controller: D-pad changes its color', (await tv3.evaluate(() => RR_DEBUG.G.slots[0].color)) !== c0);
+    await press(9);
+    check('TV controller: Start starts the game', await until(async () => ['intro', 'play'].includes(await tv3.evaluate(() => RR_DEBUG.G.state)), 4000));
+    await until(async () => (await tv3.evaluate(() => RR_DEBUG.G.state)) === 'play', 6000);
+    const p0 = await tv3.evaluate(() => { const t = RR_DEBUG.G.tanks.find(t => t.team === 'p' && t.slot === 0); return [t.x, t.y]; });
+    await tv3.evaluate(() => { window.__pad.axes = [1, 0, 0, 0]; }); await wait(700); await tv3.evaluate(() => { window.__pad.axes = [0, 0, 0, 0]; });
+    const p1 = await tv3.evaluate(() => { const t = RR_DEBUG.G.tanks.find(t => t.team === 'p' && t.slot === 0); return [t.x, t.y]; });
+    check('TV controller: the stick drives the tank', Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 15, JSON.stringify([p0, p1]));
+    await ctx.close();
+  }
+
   // ---------- 2c. iPhone Chrome: clean address, reload, one-tap rejoin ----------
   {
     const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true,

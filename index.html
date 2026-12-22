@@ -350,7 +350,7 @@ body.display #h-room{display:inline;cursor:pointer;user-select:none;-webkit-user
     <div id="net-offline" style="display:flex;flex-direction:column;gap:12px">
       <button id="net-host" class="pbtn" type="button">Host &amp; play</button>
       <button id="net-host-tv" class="pbtn" type="button">Host as display only (TV)</button>
-      <p class="note">Display only: this screen shows the game for a TV (AirPlay mirroring or HDMI) and never takes a player slot. Up to 4 phones scan the QR code and play.</p>
+      <p class="note">Display only: this screen shows the game for a TV (AirPlay mirroring or HDMI). Up to 8 players: phones scan the QR code, and controllers plugged into this screen play too.</p>
       <div class="or">or join a friend's game</div>
       <div class="joinrow"><input id="net-code" maxlength="5" placeholder="CODE" autocomplete="off" aria-label="Room code"><button id="net-join" class="pbtn" type="button">Join</button></div>
       <button id="net-pad" class="pbtn ghost" type="button">Use this phone as a controller for that room</button>
@@ -4177,7 +4177,7 @@ function renderNet() {
   $('#net-room').textContent = NET.code;
   $('#net-title').textContent = NET.display ? 'TV display mode' : 'Play online';
   $('#net-hint').textContent = NET.display
-    ? 'This screen is the TV display: it shows the game and never takes a player slot. Players scan the QR code with their phones and press A to join. Leave the room to end TV mode.'
+    ? 'This screen is the TV display: it shows the game, and its keyboard and mouse never take a player slot. Players scan the QR code with their phones, or plug a controller into this screen, and press A to join. Leave the room to end TV mode.'
     : NET.mode === 'host'
     ? 'Friends open this same page, click Play online, and enter the code. Keep this tab in front while you play: your computer runs the game for everyone.'
     : 'You are connected. Your controllers and keyboard join the game just like at home.';
@@ -5442,26 +5442,28 @@ function exitDisplayMode() {
   lastOv = null;
 }
 // In TV mode, nothing on the host device (keyboard, mouse, touch, controllers) can join or control the game
-function stripLocalInputs() { for (const k in INP) if (!k.startsWith('r:')) delete INP[k]; }
+// TV display: its keyboard, mouse and touch screen never play, but a controller plugged into (or paired with) the TV does
+const tvPad = k => /^pad\d+$/.test(k) && k !== 'pad' + TOUCH_PAD;
+function stripLocalInputs() { for (const k in INP) if (!k.startsWith('r:') && !tvPad(k)) delete INP[k]; }
 function lobbyHTML() {
   const n = joinedCount(), phones = Object.keys(NET.conns).length;
-  const nameOf = sl => { const p = NET.conns[sl.dev.split(':')[1]]; return p && p.name !== 'Player' ? esc(p.name) : 'Phone'; };
+  const nameOf = sl => { if (tvPad(sl.dev)) return esc(padName(sl.dev)) + ' on the TV'; const p = NET.conns[sl.dev.split(':')[1]]; return p && p.name !== 'Player' ? esc(p.name) : 'Phone'; };
   const card = i => {
     const sl = G.slots[i];
-    if (!sl) return `<div class="lslot" style="--c:var(--p${i + 1}, ${COLORS[i % COLORS.length][1]})"><div class="pn">P${i + 1}</div><div class="st">Open · press A on a phone</div></div>`;
+    if (!sl) return `<div class="lslot" style="--c:var(--p${i + 1}, ${COLORS[i % COLORS.length][1]})"><div class="pn">P${i + 1}</div><div class="st">Open · press A on a phone or controller</div></div>`;
     const col = COLORS[sl.color];
-    return `<div class="lslot on" style="--c:${col[1]}"><div class="pn">P${i + 1} ✓</div><div class="st">${nameOf(sl)} · ${col[0]}</div><div class="st">${CHASSIS[slotChassis(i)].name}</div>${inTeam() ? `<div class="st" style="color:${TEAMS[teamOf(i)][1]}"><b>Team ${TEAMS[teamOf(i)][0]}</b></div>` : ''}</div>`;
+    return `<div class="lslot on" style="--c:${col[1]}"><div class="pn">P${i + 1} ✓</div><div class="st">${nameOf(sl)} · ${col[0]}</div><div class="st">${CHASSIS[slotChassis(i)].name}</div>${tvPad(sl.dev) ? '<div class="st">LB / RB tank · D-pad color</div>' : ''}${inTeam() ? `<div class="st" style="color:${TEAMS[teamOf(i)][1]}"><b>Team ${TEAMS[teamOf(i)][0]}</b></div>` : ''}</div>`;
   };
   const waiting = phones - new Set(G.slots.filter(Boolean).map(sl => sl.dev.split(':')[1])).size;
   return `<div class="panel lobby">
     <div class="lobby-top"><div class="qrbig">${qrImg(NET.code)}</div>
       <div><div class="eyebrow">Tank Team · TV display</div><div class="lbl">Room code${roomLock() ? ' · 🔒 the same every time' : ''}</div><div class="bigcode" data-act="title">${esc(NET.code)}</div>
-      <div class="note">Scan the QR code with a phone camera, or open <b>${esc(location.host + location.pathname)}</b> on the phone, tap <b>Play online</b>, enter the code and tap <b>Use this phone as a controller</b>.</div></div></div>
+      <div class="note">Plug in or pair an Xbox controller with this screen and press A to play with it. Phones: scan the QR code with the camera, or open <b>${esc(location.host + location.pathname)}</b> on the phone, tap <b>Play online</b>, enter the code and tap <b>Use this phone as a controller</b>.</div></div></div>
     <div class="slots">${shownSlots().map(card).join('')}</div>
     <div class="row">${modeChips()}<span class="note">${modeBlurb()}. Tap a mode on this screen to switch.</span></div>${brSizeHTML(true)}
     <div class="row"><button type="button" class="mchip" data-act="ff">Friendly fire: <b>${G.ff ? 'On' : 'Off'}</b></button>${skillsBtn()}<span class="note">${inPvp() ? 'On: your own shells' + (inTeam() ? ' and your teammates\' shells' : '') + ' can hit you.' : 'On: players can hit each other.'}</span></div>
-    <div class="go">${inVs() && n < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press A on your phone to join` : inTeam() && n && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams in the phone garage' : n ? `${n}/4 ready` : 'Press A on your phone to join'}</div>
-    ${n ? '<div class="row"><button type="button" class="pbtn" data-act="start" style="min-height:52px;font-size:1.2em;padding:0 2em">Start the game</button><span class="note">Only this screen can start the game.</span></div>' : ''}
+    <div class="go">${inVs() && n < 2 ? `${inTeam() ? 'Team mode' : 'Versus'} needs 2+ players · press A on a phone or controller to join` : inTeam() && n && (!teamCount(0) || !teamCount(1)) ? 'Both teams need a player · switch teams in the phone garage (Y on a TV controller)' : n ? `${n}/${slotCap()} ready` : 'Press A on a phone or controller to join'}</div>
+    ${n ? '<div class="row"><button type="button" class="pbtn" data-act="start" style="min-height:52px;font-size:1.2em;padding:0 2em">Start the game</button><span class="note">Only this screen (or a controller plugged into it, with Start) can start the game.</span></div>' : ''}
     ${n >= slotCap() ? `<div class="full">All ${slotCap()} player slots are full.</div>` : ''}
     <div class="note">${phones} phone${phones === 1 ? '' : 's'} connected${waiting > 0 ? ` · ${waiting} not playing yet` : ''}. Keep this screen awake with the game open.${canFullscreen() ? ' Tap <b>Full screen</b> at the top for a cleaner TV picture.' : ''}</div>
   </div>`;

@@ -76,7 +76,7 @@ The QR code is made with [qrcode-generator](https://github.com/kazuhikoarase/qrc
 
 ## TV mode: iPad + Apple TV, or a laptop on HDMI
 
-One device shows the game on the TV and runs it; up to four phones are the controllers. The display device never takes a player slot and shows no on-screen controls.
+One device shows the game on the TV and runs it; up to 8 players use phones as controllers, or controllers plugged into the TV device. The display device's own keyboard, mouse and touch screen never take a player slot, and it shows no on-screen controls.
 
 1. On the iPad (Safari) or laptop, open the site and click **Play online → Host as display only (TV)**.
 2. Put that screen on the TV:
@@ -88,10 +88,11 @@ One device shows the game on the TV and runs it; up to four phones are the contr
 Good to know:
 - Keep the iPad or laptop awake, unlocked and on the game page. The page asks the browser to keep the screen on, but switching apps or locking the iPad pauses the game and can drop the phones.
 - Screen mirroring copies the iPad's screen, so the iPad and the TV always show the same picture.
-- A fifth phone can connect but waits until someone leaves; it can't take over a slot or start the game.
+- When all player slots are full, another phone can connect but waits until someone leaves; it can't take over a slot or start the game.
 - If a phone locks or loses Wi-Fi, it reconnects by itself when you come back to the page; press A and it gets its old player number, color and tank back. The other players keep playing meanwhile.
 - Tanks a phone can pick depend on unlocks saved on that phone.
 - **Leave room** (tap it twice): on a phone it's in the garage and under the status text during play; on a computer it's in the top bar. A player who leaves disappears from the game and the lobby right away. When the host leaves (on the TV device, tap the top of the screen to show the buttons), every phone and computer goes back to the title screen.
+- **Controllers on the TV device:** plug an Xbox (or PlayStation, Switch Pro) controller into the laptop or iPad that shows the game, or pair it over Bluetooth, and press A to join. It plays like a phone player, alongside the phones. In the lobby, LB / RB changes its tank (from tanks unlocked on the TV device), the D-pad changes its color and trail, Y switches teams in Team mode, X switches the mode, and Start starts the game. Its lobby card says "Xbox controller on the TV".
 - **Controllers on phones:** an Xbox (or PlayStation, Switch Pro) controller paired with a phone over Bluetooth works too. Press A on it to join; the phone then treats that player as you: its garage customizes the controller's player, Start game starts, and the on-screen sticks hide while you play.
 - **Cheats on the TV:** tap the big room code three times in the TV lobby (or "Room …" in the top bar during a game) to open the cheat window. Cheats typed on the TV apply to the whole room: with **UNLOCKALL**, every phone's garage shows every tank unlocked; **CLEAR** turns it off again. Cheats stay on until you type CLEAR or close the tab (a reload keeps them).
 - **Same room code every time:** tick **Keep the same room code every time** in the Play online panel (before or while hosting). The code is saved on that device, so the TV's QR code and the phones' **Be the controller for room …** button keep working game after game. If the last game closed less than a minute ago, the matchmaking server may still be holding the code; the game waits and retries by itself.
