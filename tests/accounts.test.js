@@ -89,9 +89,26 @@ async function until(fn, ms = 5000) { const t0 = Date.now(); while (Date.now() -
   await B.click('#inv-yes');
   check('Accept puts them in the room', await until(() => B.evaluate(c => RR_DEBUG.NET.mode === 'client' && RR_DEBUG.NET.code === c, code), 8000));
   check('the host sees them by their username', await until(() => A.evaluate(() => RR_DEBUG.NET.roster.some(r => r.name === 'Rocket Kid')), 5000));
+  // change your username with the Account button
+  await A.evaluate(() => { window.__toasts = []; new MutationObserver(() => window.__toasts.push(document.querySelector('#achtoast').textContent)).observe(document.querySelector('#achtoast'), { childList: true, subtree: true, characterData: true }); });
+  if (await B.evaluate(() => !document.querySelector('#net').hidden)) await B.click('#net-close');
+  await B.click('#me-btn'); await wait(500);
+  check('the Account button opens "change username"', await B.evaluate(() => !document.querySelector('#acct').hidden && !!document.querySelector('#acct-new')));
+  await B.type('#acct-new', 'Tank Boss'); await wait(800);
+  check('a taken name is refused', /already has/.test(await st(B)) && await B.isDisabled('#acct-rsave'), await st(B));
+  await B.fill('#acct-new', ''); await B.type('#acct-new', 'Rocket Queen'); await wait(800);
+  check('a free name can be saved', !(await B.isDisabled('#acct-rsave')), await st(B));
+  await B.click('#acct-rsave'); await wait(600);
+  check('saving changes your username', /Your username is now Rocket Queen/.test(await st(B)) && /You're Rocket Queen/.test(await B.textContent('#acct-body')), await st(B));
+  check('...and your name in the room', await until(() => A.evaluate(() => RR_DEBUG.NET.roster.some(r => r.name === 'Rocket Queen')), 5000));
+  check('friends see a notice about it', await until(() => A.evaluate(() => window.__toasts.some(t => /Rocket Kid changed their username to Rocket Queen/.test(t))), 8000));
+  if (await A.evaluate(() => document.querySelector('#acct').hidden)) await A.click('#acct-btn');
+  await until(async () => /Rocket Queen/.test(await A.textContent('#acct-fr')), 8000);
+  check('...and the new name in their friends list', /Rocket Queen/.test(await A.textContent('#acct-fr')) && !/Rocket Kid/.test(await A.textContent('#acct-fr')), await A.textContent('#acct-fr'));
+  await A.click('#acct-close');
   // signed in on the next visit
   await B.reload(); await wait(1200);
-  check('the next visit remembers your username (no sign-up popup)', await B.evaluate(() => document.querySelector('#acct').hidden && document.querySelector('#net-name').value === 'Rocket Kid'));
+  check('the next visit remembers your username (no sign-up popup)', await B.evaluate(() => document.querySelector('#acct').hidden && document.querySelector('#net-name').value === 'Rocket Queen'));
   // without a database the game says accounts are off and does not nag
   const C = await b.newPage(); C.on('pageerror', e => errs.push('c ' + e.message));
   await C.route('**/api/account**', r => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, notSetUp: true }) }));

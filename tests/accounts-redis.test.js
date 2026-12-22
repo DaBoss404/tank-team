@@ -43,6 +43,38 @@ const check = (name, ok, info = '') => { if (ok) passed++; else failed++; consol
   const cadet = await call('register', { name: 'x' }); // (another account just to be sure tokens differ)
   check('tokens are different per account', cadet.token !== r1.token);
   check('the right token is required', (await call('me', { user: 'Space Ace 🚀', token: 'nope' })).signedOut === true);
+  // ---------- changing your username ----------
+  // Space Ace 🚀 and Space Cadet are friends; Spud asks Space Cadet; Space Cadet invites Space Ace
+  await call('add', Object.assign({ friend: 'Space Cadet' }, spud));
+  await call('invite', Object.assign({ to: 'Space Ace 🚀', code: 'ROOM1' }, them));
+  const rn = await call('rename', Object.assign({ name: 'Captain Cadet' }, them));
+  check('rename works', rn.ok && rn.name === 'Captain Cadet', JSON.stringify(rn));
+  const nowThem = { user: 'Captain Cadet', token: cad.token };
+  check('the new name signs in with the same secret', (await call('me', nowThem)).ok && (await call('me', them)).signedOut === true);
+  check('friends keep you: their list shows the new name', (await call('me', me)).friends.join() === 'Captain Cadet');
+  check('your own friends and requests moved too', rn.friends.join() === 'Space Ace 🚀' && rn.requests.join() === 'Spud', JSON.stringify(rn));
+  check('the person who asked you sees the new name in "sent"', (await call('me', spud)).sent.join() === 'Captain Cadet');
+  const inv = await call('invites', me);
+  check('invites you sent show the new name', inv.invites.length === 1 && inv.invites[0].from === 'Captain Cadet', JSON.stringify(inv.invites));
+  check('friends get a notice about the new name', (inv.notices || []).some(n => /Space Cadet changed their username to Captain Cadet/.test(n.text)), JSON.stringify(inv.notices));
+  check('...only once', ((await call('invites', me)).notices || []).length === 0);
+  const s2 = await call('search', { q: 'space' }), s3 = await call('search', { q: 'capt' });
+  check('search finds the new name and not the old one', !s2.names.includes('Space Cadet') && s3.names.includes('Captain Cadet'), JSON.stringify([s2, s3]));
+  check('the old name is free for someone else now', (await call('check', { name: 'Space Cadet' })).available === true);
+  check('someone else\'s name is refused', /already has/.test((await call('rename', Object.assign({ name: 'spud' }, nowThem))).reason || ''));
+  check('offensive names are refused here too', !(await call('rename', Object.assign({ name: 'sh1t head' }, nowThem))).ok);
+  const caps = await call('rename', Object.assign({ name: 'captain CADET' }, nowThem));
+  check('changing only the capitals works', caps.ok && caps.name === 'captain CADET' && (await call('me', me)).friends.join() === 'captain CADET', JSON.stringify(caps));
+  // ---------- old one-way friendships become requests ----------
+  const o1 = await call('register', { name: 'Old Timer' }), o2 = await call('register', { name: 'Newbie' });
+  const ot = { user: 'Old Timer', token: o1.token }, nb = { user: 'Newbie', token: o2.token };
+  store('SADD', 'f:old timer', 'Newbie'); store('DEL', 'mig:old timer'); // what the old one-way "Add friend" left behind
+  const fx = await call('me', ot);
+  check('a one-way friendship is no longer counted as a friend', fx.friends.length === 0 && fx.sent.join() === 'Newbie', JSON.stringify(fx));
+  const nbi = await call('invites', nb);
+  check('...the other person gets it as a friend request instead', nbi.requests.join() === 'Old Timer', JSON.stringify(nbi));
+  await call('respond', Object.assign({ from: 'Old Timer', accept: true }, nb));
+  check('...and accepting makes it two-way', (await call('me', ot)).friends.join() === 'Newbie' && (await call('me', nb)).friends.join() === 'Old Timer');
   check('every request used the database token', badAuth === 0);
   console.log(`\n${passed} passed, ${failed} failed`); db.close(); process.exit(failed ? 1 : 0);
 })();

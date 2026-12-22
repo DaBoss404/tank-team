@@ -80,6 +80,7 @@ function mem(op, ...a) {
     case 'SISMEMBER': return (MEM.sets.get(a[0]) || new Set()).has(String(a[1])) ? 1 : 0;
     case 'SCARD': return (MEM.sets.get(a[0]) || new Set()).size;
     case 'ZADD': { const z = MEM.z.get(a[0]) || new Set(); MEM.z.set(a[0], z); z.add(String(a[2])); return 1; }
+    case 'ZREM': { const z = MEM.z.get(a[0]); return z && z.delete(String(a[1])) ? 1 : 0; }
     case 'ZRANGE': { // ZRANGE key [min (max BYLEX LIMIT off n
       const z = [...(MEM.z.get(a[0]) || [])].sort(), lo = a[1].slice(1), hi = a[2].slice(1), n = +a[6];
       return z.filter(m => m >= lo && m < hi).slice(0, n);
@@ -114,6 +115,21 @@ async function invitesOf(key) {
   const v = await db('GET', 'inv:' + key); let list = v ? JSON.parse(v) : [];
   list = list.filter(i => Date.now() - i.at < INVITE_TTL * 1000); return list;
 }
+// Notices for a player (for example "Rocket Kid changed their username to Rocket Queen"), shown once by their game
+const NOTICE_TTL = 3 * 24 * 3600;
+async function noticesOf(key) { const v = await db('GET', 'nt:' + key); return v ? JSON.parse(v) : []; }
+async function addNotice(key, text) { const list = (await noticesOf(key)).concat({ text, at: Date.now() }).slice(-20); await db('SET', 'nt:' + key, JSON.stringify(list), 'EX', NOTICE_TTL); }
+// Friends used to be added one way. Any friendship that's still one way becomes a friend request the other
+// person can accept or decline (done once per account; new friendships are always two-way).
+async function fixOneWay(me) {
+  if (await db('GET', 'mig:' + me.key)) return;
+  for (const n of await friendsOf(me.key)) {
+    const k = keyOf(n), u = await getUser(k);
+    if (!u) { await db('SREM', 'f:' + me.key, n); continue; }
+    if (!(await db('SISMEMBER', 'f:' + k, me.name))) { await db('SREM', 'f:' + me.key, n); await db('SADD', 'rq:' + k, me.name); await db('SADD', 'rqo:' + me.key, u.name); }
+  }
+  await db('SET', 'mig:' + me.key, '1');
+}
 const saveInvites = (key, list) => list.length ? db('SET', 'inv:' + key, JSON.stringify(list), 'EX', INVITE_TTL) : db('DEL', 'inv:' + key);
 
 // ---------- requests ----------
@@ -129,7 +145,7 @@ async function handle(a, b) {
       const token = crypto.randomBytes(24).toString('hex');
       const made = await db('SET', 'u:' + c.key, JSON.stringify({ name: c.name, th: hash(token), at: Date.now() }), 'NX');
       if (!made) return { ok: false, reason: 'Someone already has that username. Please pick a different one.' };
-      await db('ZADD', 'names', 0, c.key + '\t' + c.name);
+      await db('ZADD', 'names', 0, c.key + '\t' + c.name); await db('SET', 'mig:' + c.key, '1');
       return { ok: true, name: c.name, token };
     }
     case 'search': { // names starting with what you typed
@@ -143,7 +159,37 @@ async function handle(a, b) {
   const me = await auth(b);
   if (!me) return { ok: false, reason: 'Your account could not be found on this device. Create a username again.', signedOut: true };
   switch (a) {
-    case 'me': return Object.assign({ ok: true, name: me.name }, await lists(me));
+    case 'me': await fixOneWay(me); return Object.assign({ ok: true, name: me.name }, await lists(me));
+    case 'rename': { // change your username; friends, requests and invites follow the new name
+      const c = checkName(b.name); if (!c.ok) return { ok: false, reason: c.reason };
+      if (c.name === me.name) return Object.assign({ ok: true, name: me.name }, await lists(me));
+      await fixOneWay(me);
+      const old = { key: me.key, name: me.name }, neu = { key: c.key, name: c.name }, moved = old.key !== neu.key;
+      const rec = JSON.stringify({ name: neu.name, th: me.th, at: me.at, renamed: Date.now() });
+      if (!moved) await db('SET', 'u:' + old.key, rec); // only capitals or spacing changed
+      else {
+        if (!(await db('SET', 'u:' + neu.key, rec, 'NX'))) return { ok: false, reason: 'Someone already has that username. Please pick a different one.' };
+        await db('DEL', 'u:' + old.key);
+      }
+      await db('ZREM', 'names', old.key + '\t' + old.name); await db('ZADD', 'names', 0, neu.key + '\t' + neu.name);
+      const friends = await friendsOf(old.key), inc = await requestsOf(old.key), out = await sentOf(old.key);
+      if (moved) for (const pre of ['f:', 'rq:', 'rqo:']) { const m = await db('SMEMBERS', pre + old.key); if (m.length) await db('SADD', pre + neu.key, ...m); await db('DEL', pre + old.key); }
+      const swap = async k => { if (await db('SREM', k, old.name)) await db('SADD', k, neu.name); };
+      for (const f of friends) {
+        const fk = keyOf(f); await swap('f:' + fk);
+        const list = await invitesOf(fk); let ch = false; for (const i of list) if (keyOf(i.from) === old.key) { i.from = neu.name; ch = true; }
+        if (ch) await saveInvites(fk, list);
+        await addNotice(fk, `${old.name} changed their username to ${neu.name}`);
+      }
+      for (const r of inc) await swap('rqo:' + keyOf(r));
+      for (const t of out) await swap('rq:' + keyOf(t));
+      if (moved) {
+        const inv = await invitesOf(old.key); if (inv.length) await saveInvites(neu.key, inv); await db('DEL', 'inv:' + old.key);
+        const nt = await noticesOf(old.key); if (nt.length) await db('SET', 'nt:' + neu.key, JSON.stringify(nt), 'EX', NOTICE_TTL); await db('DEL', 'nt:' + old.key);
+        await db('SET', 'mig:' + neu.key, '1'); await db('DEL', 'mig:' + old.key);
+      }
+      return Object.assign({ ok: true, name: neu.name }, await lists(neu));
+    }
     case 'add': { // sends a friend request (or accepts theirs if they already asked you)
       const f = await getUser(keyOf(b.friend || ''));
       if (!f) return { ok: false, reason: 'There is nobody with that username.' };
@@ -182,7 +228,11 @@ async function handle(a, b) {
       await saveInvites(keyOf(to), list.slice(-10));
       return { ok: true };
     }
-    case 'invites': return { ok: true, invites: await invitesOf(me.key), requests: await requestsOf(me.key), sent: await sentOf(me.key), friends: await friendsOf(me.key) };
+    case 'invites': {
+      await fixOneWay(me);
+      const notices = await noticesOf(me.key); if (notices.length) await db('DEL', 'nt:' + me.key);
+      return { ok: true, notices, invites: await invitesOf(me.key), requests: await requestsOf(me.key), sent: await sentOf(me.key), friends: await friendsOf(me.key) };
+    }
     case 'answer': { // accept or decline: either way the invite goes away
       const list = await invitesOf(me.key), inv = list.find(i => keyOf(i.from) === keyOf(b.from || ''));
       await saveInvites(me.key, list.filter(i => i !== inv));
