@@ -26,12 +26,15 @@ const ANY = ['fuck', 'fuk', 'fck', 'shit', 'bitch', 'biatch', 'cunt', 'nigg', 'n
   'porn', 'twat', 'wanker', 'retard', 'nazi', 'hitler', 'kkk', 'kike', 'tranny', 'bollock', 'bastard', 'asshole', 'arsehole', 'dildo', 'boob', 'jizz',
   'motherf', 'killyourself', 'molest', 'pedophile', 'paedophile', 'blowjob', 'handjob', 'cocksuck', 'dickhead', 'clitoris', 'testicle',
   'scrotum', 'jihad', 'terrorist', 'nutsack', 'ballsack', 'titties', 'tittie', 'orgasm', 'hentai',
+  'goddamn', 'goddam', 'dammit', 'damnit', 'omfg',
   'xxx', 'milf', 'gangbang', 'chingchong', 'wetback', 'beaner', 'raghead', 'towelhead', 'shemale', 'butthole'];
 // (whole words only, because they hide inside normal words: "class", "grape", "peacock", "therapist", "torpedo", "swanky"...)
 const WORD = ['ass', 'arse', 'fag', 'fags', 'dick', 'dicks', 'cock', 'cocks', 'cum', 'sex', 'sexy', 'rape', 'raped', 'rapist', 'raping', 'tit', 'tits',
   'spic', 'spick', 'chink', 'coon', 'dyke', 'homo', 'kys', 'nude', 'nudes', 'naked', 'piss', 'slag', 'skank', 'thot', 'hoes', 'negro', 'jap',
   'paki', 'gyp', 'tard', 'smd', 'stfu', 'gtfo', 'nsfw', 'fap', 'pube', 'pubes', 'prick', 'wank', 'pedo', 'paedo', 'semen', 'anus', 'horny', 'heil',
-  'gook', 'clit', 'erection', 'nigga'];
+  'gook', 'clit', 'erection', 'nigga', 'damn', 'damned', 'omg', 'fyou', 'fuyou', 'fucyou'];
+// Blocked only when they're the whole name (they're fine inside other names, like "Kung Fu Tank")
+const EXACT = ['fu', 'fyou', 'fuyou', 'gd', 'stfu', 'wtf', 'omg', 'ffs', 'af'];
 const LEET = { '0': 'o', '1': 'i', '2': 'z', '3': 'e', '4': 'a', '5': 's', '6': 'g', '7': 't', '8': 'b', '9': 'g', '@': 'a', '$': 's', '!': 'i', '|': 'i', '+': 't', '€': 'e', '¡': 'i' };
 const unleet = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[0-9@$!|+€¡]/g, c => LEET[c] || c);
 const squash = s => s.replace(/(.)\1+/g, '$1'), squash2 = s => s.replace(/(.)\1{2,}/g, '$1$1');
@@ -42,6 +45,9 @@ function offensive(name) {
   for (const w of ANY) if (letters.includes(w) || (squash(w).length >= 4 && squash(letters).includes(squash(w)))) return true;
   for (const w of words) if (WORD.includes(w) || WORD.includes(squash2(w)) || WORD.includes(squash(w))) return true;
   if (WORD.includes(letters) || WORD.includes(squash2(letters))) return true; // "a.s.s" written with symbols between the letters
+  const omg = /(^|[^a-z])o+h+[^a-z]*m+y+[^a-z]*g+o+d+($|[^a-z])/, plain = name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[0-9@$]/g, c => LEET[c] || c);
+  if (omg.test(base) || omg.test(plain)) return true; // "oh my god", "OhMyGod", "oh-my-g0d" (but not "Oh My Goodness")
+  if (EXACT.includes(letters) || EXACT.includes(squash(letters))) return true; // "FU", "f u", "G.D." on their own
   return false;
 }
 function checkName(raw) {

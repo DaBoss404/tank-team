@@ -92,8 +92,10 @@ async function until(fn, ms = 5000) { const t0 = Date.now(); while (Date.now() -
   // change your username with the Account button
   await A.evaluate(() => { window.__toasts = []; new MutationObserver(() => window.__toasts.push(document.querySelector('#achtoast').textContent)).observe(document.querySelector('#achtoast'), { childList: true, subtree: true, characterData: true }); });
   if (await B.evaluate(() => !document.querySelector('#net').hidden)) await B.click('#net-close');
-  await B.click('#me-btn'); await wait(500);
-  check('the Account button opens "change username"', await B.evaluate(() => !document.querySelector('#acct').hidden && !!document.querySelector('#acct-new')));
+  await B.click('#acct-btn'); await wait(500);
+  check('there is no separate Account button at the top', await B.evaluate(() => !document.querySelector('#me-btn')));
+  await B.click('#acct-body [data-a="rename"]'); await wait(200);
+  check('Change username in the Friends window opens the form', await B.evaluate(() => !document.querySelector('#acct').hidden && !!document.querySelector('#acct-new')));
   await B.type('#acct-new', 'Tank Boss'); await wait(800);
   check('a taken name is refused', /already has/.test(await st(B)) && await B.isDisabled('#acct-rsave'), await st(B));
   await B.fill('#acct-new', ''); await B.type('#acct-new', 'Rocket Queen'); await wait(800);

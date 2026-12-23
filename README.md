@@ -132,7 +132,7 @@ Click **👥 Friends** at the top of the page. The first time you visit, the gam
 
 Search for a friend's username and click **Add friend**. That sends them a friend request: a popup says *"<you> has requested to be friends"* with **Accept** and **Decline** (it also waits under **Friend requests** in their Friends window). Once they accept, you're on each other's lists; if they decline, you can ask again later. If someone already asked you, clicking **Add friend** on them just accepts. Removing a friend (✕) removes you from their list too. Friendships made before friend requests existed were one way; the first time the person who added opens the game, that becomes a friend request the other person can accept or decline.
 
-**Changing your username:** click **👤 Account** at the top (or **Change username** in the Friends window), type the new name and click **Save new username**. The same rules apply (20 characters, not taken, nothing offensive). Your friends, friend requests and room invites follow you to the new name, your friends get a popup saying you changed it, and your old name becomes free for someone else.
+**Changing your username:** open **👥 Friends** and click **Change username** next to your name, type the new name and click **Save new username**. The same rules apply (20 characters, not taken, nothing offensive). Your friends, friend requests and room invites follow you to the new name, your friends get a popup saying you changed it, and your old name becomes free for someone else.
 
 When you host an online room, each friend on your list has an **Invite** button. They get a popup (within a few seconds, if the game is open) and can **Accept**, which puts them straight into your room, or **Decline**. Invites expire after 10 minutes.
 

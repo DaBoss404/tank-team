@@ -75,6 +75,12 @@ const check = (name, ok, info = '') => { if (ok) passed++; else failed++; consol
   check('...the other person gets it as a friend request instead', nbi.requests.join() === 'Old Timer', JSON.stringify(nbi));
   await call('respond', Object.assign({ from: 'Old Timer', accept: true }, nb));
   check('...and accepting makes it two-way', (await call('me', ot)).friends.join() === 'Newbie' && (await call('me', nb)).friends.join() === 'Old Timer');
+  // ---------- the username filter ----------
+  const bad = ['oh my god', 'OhMyGod', 'Oh-My-God!!', 'omg', 'damn', 'DAMN', 'god damn', 'goddamn', 'Dammit', 'fyou', 'FYOU', 'Fyou', 'fYOU', 'F you', 'FU', 'Fu', 'fU', 'f u', 'F.U.', 'GD', 'gd', 'G.D.'];
+  const good = ['Kung Fu Tank', 'Amsterdam', 'Adam Nelson', 'Godzilla', 'Good Day', 'GD Tank', 'Furious', 'Omega', 'Goddess', 'Oh My Goodness', 'Oh My Gosh', 'Peacock', 'Therapist'];
+  const leak = bad.filter(n => account.checkName(n).ok), wrong = good.filter(n => !account.checkName(n).ok);
+  check('blocked: oh my god, damn, god damn, fyou / FU / GD on their own (any capitals)', !leak.length, leak.join(', '));
+  check('still allowed: normal names that contain those letters', !wrong.length, wrong.join(', '));
   check('every request used the database token', badAuth === 0);
   console.log(`\n${passed} passed, ${failed} failed`); db.close(); process.exit(failed ? 1 : 0);
 })();
