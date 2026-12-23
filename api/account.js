@@ -34,13 +34,24 @@ const WORD = ['ass', 'arse', 'fag', 'fags', 'dick', 'dicks', 'cock', 'cocks', 'c
   'paki', 'gyp', 'tard', 'smd', 'stfu', 'gtfo', 'nsfw', 'fap', 'pube', 'pubes', 'prick', 'wank', 'pedo', 'paedo', 'semen', 'anus', 'horny', 'heil',
   'gook', 'clit', 'erection', 'nigga', 'damn', 'damned', 'omg', 'fyou', 'fuyou', 'fucyou'];
 // Blocked only when they're the whole name (they're fine inside other names, like "Kung Fu Tank")
-const EXACT = ['fu', 'fyou', 'fuyou', 'gd', 'stfu', 'wtf', 'omg', 'ffs', 'af'];
+const EXACT = ['fu', 'fyou', 'fuyou', 'gd'];
+// Abbreviations of swear words: blocked as a word anywhere in the name ("WTF Tank", "xX STFU Xx", "WtfTank")
+const ABBR = ['wtf', 'wtfs', 'stfu', 'stfup', 'stfd', 'gtfo', 'gtfoh', 'ffs', 'af', 'fml', 'mf', 'mfs', 'mofo', 'mfer', 'mfing', 'mfking', 'bs', 'pos', 'sob',
+  'dafuq', 'wth', 'fk', 'fks', 'fkn', 'fkin', 'fking', 'fker', 'fkr', 'fcking', 'fcker', 'fuq', 'fuc', 'fukin', 'fuking', 'sht', 'shyt', 'btch', 'bish',
+  'jfc', 'gfy', 'idgaf', 'idfc', 'idfk', 'lmao', 'lmfao', 'pmo', 'tf', 'omfg', 'kms', 'azz', 'dmn', 'smfh', 'stg', 'phuk', 'phuck'];
+// ...and these are also blocked inside a longer word ("wtftank", "xxstfuxx"), because normal words don't contain them
+const ABBR_IN = ['wtf', 'stfu', 'stfd', 'gtfo', 'lmfao', 'omfg', 'idgaf', 'idfk', 'mofo', 'fml', 'dafuq', 'fkn', 'fking', 'fcking', 'phuk', 'phuck', 'smfh'];
 const LEET = { '0': 'o', '1': 'i', '2': 'z', '3': 'e', '4': 'a', '5': 's', '6': 'g', '7': 't', '8': 'b', '9': 'g', '@': 'a', '$': 's', '!': 'i', '|': 'i', '+': 't', '€': 'e', '¡': 'i' };
 const unleet = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[0-9@$!|+€¡]/g, c => LEET[c] || c);
 const squash = s => s.replace(/(.)\1+/g, '$1'), squash2 = s => s.replace(/(.)\1{2,}/g, '$1$1');
 function offensive(name) {
   const base = unleet(name), letters = base.replace(/[^a-z]/g, '');
-  const words = base.split(/[^a-z]+/).filter(Boolean);
+  // also split words where the capitals change ("WtfTank" -> "wtf tank"), so glued-together names are caught
+  const camel = unleet(String(name).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2'));
+  const words = [...new Set([...base.split(/[^a-z]+/), ...camel.split(/[^a-z]+/)])].filter(Boolean);
+  for (const w of words) if (ABBR.includes(w) || ABBR.includes(squash(w))) return true;
+  for (const w of camel.split(/[^a-z]+/)) if (ABBR_IN.some(a => w.includes(a) || squash(w).includes(a))) return true; // (capital-split pieces, so "BestFunny" is fine)
+  if (ABBR.includes(letters) || ABBR.includes(squash(letters))) return true; // "W.T.F", "s t f u"
   // stretched letters ("fuuuuck") are squeezed back; only for words that still have 4+ letters once squeezed ("kkk" must not become "k")
   for (const w of ANY) if (letters.includes(w) || (squash(w).length >= 4 && squash(letters).includes(squash(w)))) return true;
   for (const w of words) if (WORD.includes(w) || WORD.includes(squash2(w)) || WORD.includes(squash(w))) return true;
