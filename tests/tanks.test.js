@@ -119,6 +119,45 @@ const check = (name, ok, info = '') => { if (ok) passed++; else failed++; consol
   r = await arena('a', `const pl = ctx.pl; pl.shield = 99; pl.turret = Math.PI; ctx.e.x = 236; ctx.e.y = 320; ctx.e.spec = Object.assign({}, ctx.e.spec, { speed: 0 });`, `return { dead: !ctx.e.alive };`, 800);
   check('Fisherman spikes only work on the front (an enemy behind is safe)', !r.dead, JSON.stringify(r));
   await p.evaluate(() => { RR_DEBUG.G.slots[0].chassis = 'std'; });
+  // Devourer: the grapple pulls a tank in and eats it; fire spits it back out as a huge shell
+  const press = code => `dispatchEvent(new KeyboardEvent('keydown', { code: '${code}' })); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', { code: '${code}' })), 100);`;
+  { const r = await p.evaluate(() => { const r = document.querySelector('#cv').getBoundingClientRect(); return [r.left + r.width * .95, r.top + r.height / 2]; }); await p.mouse.move(r[0], r[1]); } // aim right
+  await p.evaluate(() => { const s = RR_DEBUG.G.slots[0]; s.chassis = 'eat'; s.belly = []; s.absorb = ''; });
+  r = await arena('c', `const pl = ctx.pl; pl.turret = 0; pl.shield = 99; pl.grabCd = 0; ctx.e.x = 340; ctx.e.y = 320; ctx.e.spec = Object.assign({}, ctx.e.spec, { speed: 0 }); ${press('KeyE')}
+    ctx.tick = c => { if (c.e.pullT > 0 && c.e.grabbed) c.data.grabbed = true; const g = c.G.bullets.find(b => b.kind === 'grab'); if (g) c.data.claw = [Math.round(g.x), Math.round(g.y), Math.round(c.pl.x), Math.round(c.pl.turret*100), c.e.shield, c.e.alive]; };`,
+    `return { claw: !!ctx.data.claw, grabbed: !!ctx.data.grabbed, dead: !ctx.e.alive, belly: (ctx.G.slots[0].belly || []).length };`, 1500);
+  check('Devourer: the mine button fires a grapple that grabs a nearby tank', r.claw && r.grabbed, JSON.stringify(r));
+  check('Devourer: the grabbed tank is pulled in and eaten (1 in the belly)', r.dead && r.belly === 1, JSON.stringify(r));
+  r = await arena('c', `const pl = ctx.pl; pl.turret = 0; pl.shield = 99; pl.grabCd = 0; ctx.e.x = 560; ctx.e.y = 320; ctx.e.spec = Object.assign({}, ctx.e.spec, { speed: 0 }); ${press('KeyE')}
+    ctx.tick = c => { if (c.e.pullT > 0) c.data.grabbed = true; };`, `return { grabbed: !!ctx.data.grabbed, alive: ctx.e.alive };`, 1200);
+  check('Devourer: the grapple is short (a tank 360px away is out of reach)', !r.grabbed && r.alive, JSON.stringify(r));
+  r = await arena('a', `const pl = ctx.pl; pl.turret = 0; pl.shield = 99; pl.cool = 0; ctx.G.slots[0].belly = ['#ff0000']; ctx.e.x = 480; ctx.e.y = 320; ctx.e.spec = Object.assign({}, ctx.e.spec, { speed: 0 });
+    const e2 = RR_DEBUG.makeEnemy('a', 560, 320); e2.cool = 99; e2.spec = Object.assign({}, e2.spec, { speed: 0 }); ctx.G.tanks.push(e2); ctx.e2 = e2; ${press('Space')}
+    ctx.tick = c => { const b = c.G.bullets.find(b => b.kind === 'tank'); if (b) { c.data.shot = true; c.data.col = b.col; } };`,
+    `return { shot: !!ctx.data.shot, col: ctx.data.col, belly: ctx.G.slots[0].belly.length, killed: [ctx.e.alive, ctx.e2.alive].filter(a => !a).length };`, 1800);
+  check('Devourer: fire spits out the eaten tank (in its color) and empties that spot', r.shot && r.col === '#ff0000' && r.belly === 0, JSON.stringify(r));
+  check('Devourer: the spat-out tank smashes through 2 tanks in a row', r.killed === 2, JSON.stringify(r));
+  r = await arena('a', `const pl = ctx.pl; pl.turret = 0; pl.shield = 99; pl.cool = 0; ctx.G.slots[0].belly = []; ctx.e.x = 700; ${press('Space')}`,
+    `return { shots: ctx.G.bullets.filter(b => b.owner === ctx.pl).length };`, 600);
+  check('Devourer: with an empty belly there is no gun', r.shots === 0, JSON.stringify(r));
+  r = await arena('c', `const pl = ctx.pl; pl.turret = 0; pl.shield = 99; pl.grabCd = 0; ctx.G.slots[0].belly = Array(6).fill('#123456'); ctx.e.x = 340; ctx.e.y = 320; ctx.e.spec = Object.assign({}, ctx.e.spec, { speed: 0 }); ${press('KeyE')}
+    ctx.tick = c => { if (c.G.bullets.some(b => b.kind === 'grab')) c.data.claw = true; };`, `return { claw: !!ctx.data.claw, belly: ctx.G.slots[0].belly.length, alive: ctx.e.alive };`, 900);
+  check('Devourer: holds up to 6 (no grapple when the belly is full)', !r.claw && r.belly === 6 && r.alive, JSON.stringify(r));
+  // Mimic: the grapple pulls a tank in, destroys it and steals its ability
+  await p.evaluate(() => { const s = RR_DEBUG.G.slots[0]; s.chassis = 'abs'; s.belly = []; s.absorb = ''; });
+  r = await arena('c', `const pl = ctx.pl; pl.turret = 0; pl.shield = 99; pl.grabCd = 0; ctx.e.x = 340; ctx.e.y = 320; ctx.e.spec = Object.assign({}, ctx.e.spec, { speed: 0 }); ${press('KeyE')}`,
+    `const ch = RR_DEBUG.chassisOf(ctx.pl); return { dead: !ctx.e.alive, absorb: ctx.G.slots[0].absorb, kind: ch.kind, grab: ch.grab };`, 1500);
+  check('Mimic: grabs a Hornet, destroys it and steals its rockets', r.dead && r.absorb === 'c' && r.kind === 'rocket', JSON.stringify(r));
+  check('Mimic: keeps its grapple on the mine button after stealing', r.grab === 'absorb', JSON.stringify(r));
+  r = await arena('a', `const pl = ctx.pl; pl.turret = 0; pl.shield = 99; pl.cool = 0; ctx.e.x = 700; ${press('Space')} ctx.tick = c => { const b = c.G.bullets.find(b => b.owner === c.pl); if (b) c.data.kind = b.kind; };`, `return { kind: ctx.data.kind };`, 700);
+  check('Mimic: now fires the stolen gun', r.kind === 'rocket', JSON.stringify(r));
+  r = await arena('fsh', `const pl = ctx.pl; pl.turret = 0; pl.shield = 99; pl.grabCd = 0; ctx.e.x = 340; ctx.e.y = 320; ctx.e.cool = 99; ctx.e.ai.hkT = 99; ctx.e.spec = Object.assign({}, ctx.e.spec, { speed: 0, hook: 0 }); ${press('KeyE')} ctx.tick = c => { if (c.G.bullets.some(b => b.kind === 'grab')) c.data.claw = 1; if (c.e.grabbed) c.data.gr = 1; c.data.ex = Math.round(c.e.x); c.data.cd = c.pl.grabCd; c.data.ab = c.G.slots[0].absorb; };`,
+    `return { dead: !ctx.e.alive, absorb: ctx.G.slots[0].absorb, fish: !!RR_DEBUG.chassisOf(ctx.pl).fish, d: ctx.data };`, 1500);
+  check('Mimic: stealing again swaps the ability (Fisherman)', r.dead && r.absorb === 'fsh' && r.fish, JSON.stringify(r));
+  r = await arena('a', `const pl = ctx.pl; pl.turret = 0; pl.shield = 0; pl.armor = 0; RR_DEBUG.hurt(pl, null, 9);`, `return { absorb: ctx.G.slots[0].absorb, ch: RR_DEBUG.chassisOf(ctx.pl).kind || 'shell' };`, 200);
+  check('Mimic: loses the stolen ability when destroyed', r.absorb === '' && r.ch === 'shell', JSON.stringify(r));
+  await p.evaluate(() => { const s = RR_DEBUG.G.slots[0]; s.chassis = 'std'; s.absorb = ''; s.belly = []; });
+
   // Fisherman (enemy): hooks you and reels you into its spikes
   r = await arena('fsh', `ctx.e.ai.hkT = 0; ctx.pl.x = 330; ctx.tick = c => { if (c.pl.pullT > 0) c.data.hooked = true; };`, `return { hooked: !!ctx.data.hooked, alive: ctx.pl.alive };`, 3500);
   check('enemy Fisherman reels you into its spikes', r.hooked && !r.alive, JSON.stringify(r));

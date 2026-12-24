@@ -776,12 +776,14 @@ const CHASSIS = {
   nap:  { name: 'Napalm',    desc: 'Elite. Shells burst into burning ground that destroys enemies who drive through it.', elite: true, wpn: 'napalm', kind: 'shell', spd: 1, bnc: 0, cd: 2, unlock: { kills: 600 } },
   rst:  { name: 'Railstorm', desc: 'Elite. Fires 3 instant rail beams in a fan.', elite: true, beam: 0, beams: 3, cd: 8.5, unlock: { level: 35 } },
   sfl:  { name: 'Starfall',  desc: 'Elite. Calls down a rain of 5 blasts around where you aim, over walls.', elite: true, starfall: true, cd: 15, unlock: { kills: 1000 } },
+  eat:  { name: 'Devourer',  desc: 'No gun and no mines. The mine button fires a short grapple: the tank it grabs is pulled into your jaws and eaten (you can hold up to 6). Fire spits an eaten tank out as a huge shell that smashes through 2 tanks. Bosses are too heavy to pull.', grab: 'eat', belly: 6, grabR: 190, grabCd: 1.1, cd: 1.1, unlock: { level: 15 } },
+  abs:  { name: 'Mimic',     desc: 'A normal gun, and no mines. The mine button fires a short grapple: the tank it grabs is pulled in and destroyed, and you steal its ability (its gun and special) until you\'re destroyed or steal another one. Bosses are too heavy to pull.', grab: 'absorb', grabR: 190, grabCd: 1.1, unlock: { kills: 150 } },
   omg:  { name: 'Omega',     desc: 'Secret. Earned by completing every achievement. Fires a fan of 3 homing shells that go through everything, bounce twice and speed up; has 2 armor plates and a bubble shield that recharges, and drives fast.', elite: true, secret: true, swarm: 3, spread: .32, pierce: 99, home: 3, bnc: 2, accel: .12, armor: 2, bubble: 5, bubbles: 1, drive: 1.15, cd: .85, unlock: { ach: true } },
   hack: { name: 'Hacker',    desc: 'Elite. Fires a hack dart that turns an enemy to your side for 8 seconds; it fights for you, then self-destructs.', elite: true, hack: true, hackT: 8, cd: 1.8, unlock: { level: 45 } },
   dsc:  { name: 'Razor Disc',desc: 'Elite. A disc that cuts through everything, speeds up on every bounce, and fires a shot at the nearest enemy each time.', elite: true, wpn: 'disc', kind: 'saw', spd: .9, bnc: 5, pierce: 99, ammo: 2, cd: 1.8, hr: 5, unlock: { level: 40 } },
   cmd:  { name: 'Plasma',    desc: 'Elite. A big plasma orb that passes through enemies and explodes where it stops.', elite: true, wpn: 'plasma', kind: 'plasma', spd: .75, bnc: -1, pierce: 99, ammo: 2, life: 2.2, cd: 2.4, hr: 6, unlock: { level: 25 } },
 };
-const CHASSIS_ORDER = ['std', 'vet', 'reb', 'iron', 'twn', 'hunt', 'spr', 'prc', 'cmd', 'thn', 'ion', 'shu', 'car', 'nap', 'rst', 'sfl', 'dsc', 'hack', 'omg', 'c', 'm', 's', 'h', 'f', 'v', 'x', 'z', 'q', 'k', 'w', 'g', 'j', 'n', 'l', 'i', 'u', 'sie', 'kam', 'mag', 'gen', 'bur', 'eng', 'sal', 'orbt', 'dbl', 'frz', 'cln', 'pls', 'rfl', 'hnt', 'fsh'];
+const CHASSIS_ORDER = ['std', 'vet', 'reb', 'iron', 'twn', 'hunt', 'spr', 'prc', 'cmd', 'thn', 'ion', 'shu', 'car', 'nap', 'rst', 'sfl', 'dsc', 'hack', 'eat', 'abs', 'omg', 'c', 'm', 's', 'h', 'f', 'v', 'x', 'z', 'q', 'k', 'w', 'g', 'j', 'n', 'l', 'i', 'u', 'sie', 'kam', 'mag', 'gen', 'bur', 'eng', 'sal', 'orbt', 'dbl', 'frz', 'cln', 'pls', 'rfl', 'hnt', 'fsh'];
 const KILL_TANKS = CHASSIS_ORDER.filter(k => k !== 'std' && !CHASSIS[k].unlock);
 const ELITE_TANKS = CHASSIS_ORDER.filter(k => CHASSIS[k].unlock);
 let BEST = Object.assign({ level: 0, kills: 0 }, store.get('rr-best-v1', {}) || {});
@@ -877,7 +879,23 @@ function effChassis(key) {
   for (const s of TANK_SKILLS) if (s.req === key && sk(s.id)) Object.assign(ch, s.mod(ch, sk(s.id)));
   chCache[key] = { sig: G.skSig, ch }; return ch;
 }
-const chassisOf = t => effChassis(slotChassis(t.slot));
+const mimicCache = {};
+function mimicChassis(k) {
+  const base = effChassis('abs'), sig = G.skSig + '|' + k, hit = mimicCache[k];
+  if (hit && hit.sig === sig) return hit.ch;
+  const ch = Object.assign({}, effChassis(k), { grab: 'absorb', grabR: base.grabR, grabCd: base.grabCd, key: 'abs', name: 'Mimic', mimic: k, elite: false, unlock: null });
+  delete ch.build; delete ch.clone; delete ch.blink; delete ch.burrow; delete ch.hunt; // the mine button stays the grapple
+  mimicCache[k] = { sig, ch }; return ch;
+}
+const chassisOf = t => {
+  const key = slotChassis(t.slot), sl = !t.ally && !t.half && G.slots[t.slot];
+  return key === 'abs' && sl && sl.absorb && CHASSIS[sl.absorb] ? mimicChassis(sl.absorb) : effChassis(key);
+};
+// What a Mimic gets from a tank it grabs: that tank's own playable version, if there is one
+function stealable(t) {
+  const k = t.team === 'p' ? (G.slots[t.slot] && G.slots[t.slot].absorb) || slotChassis(t.slot) : t.type;
+  return CHASSIS[k] && !['std', 'eat', 'abs'].includes(k) && !pvpBanned(k) ? k : null;
+}
 // Two skills for every tank, offered only while you're driving it
 const mul = (v, f, n) => (v || 1) * Math.pow(f, n);
 const rateSk = (req, id, rar, name, desc, max, f = .88) => ({ id, req, rar, name, desc, max, stat: ['Fire rate', n => pct(1 / Math.pow(f, n))], mod: (c, n) => ({ cd: mul(c.cd, f, n) }) });
@@ -968,6 +986,10 @@ const TANK_SKILLS = [
   addSk('dbl', 'dbl_bnc', 'rare', 'Double Bounce', 'Double shells bounce more.', 2, 'bnc', 0, 1, 'Extra bounces', v => '+' + v),
   addSk('frz', 'frz_time', 'common', 'Deep Freeze', 'Enemies stay frozen longer.', 3, 'freezeT', 2, .5, 'Freeze time', secs),
   addSk('frz', 'frz_area', 'rare', 'Cold Snap', 'Freeze enemies in a wider area.', 3, 'freezeR', 70, 15, 'Freeze area', v => v + 'px'),
+  addSk('eat', 'eat_belly', 'rare', 'Bottomless Belly', 'Hold more eaten tanks.', 2, 'belly', 6, 1, 'Belly size'),
+  addSk('eat', 'eat_reach', 'common', 'Long Grapple', 'The grapple reaches farther.', 3, 'grabR', 190, 35, 'Grapple reach', v => v + 'px'),
+  addSk('abs', 'abs_reach', 'common', 'Long Grapple', 'The grapple reaches farther.', 3, 'grabR', 190, 35, 'Grapple reach', v => v + 'px'),
+  addSk('abs', 'abs_fast', 'rare', 'Quick Grapple', 'Fire the grapple again sooner.', 3, 'grabCd', 1.1, -.2, 'Grapple cooldown', v => v.toFixed(1) + ' s'),
   addSk('fsh', 'fsh_long', 'common', 'Quick Reel', 'Reel your catch in even faster.', 3, 'reelK', 1, .2, 'Reel speed', pct),
   rateSk('fsh', 'fsh_rate', 'rare', 'Quick Cast', 'Cast the line more often.', 3),
   addSk('hnt', 'hnt_more', 'rare', 'Bigger Pack', 'Lay even more Hunter mines at once.', 2, 'huntMines', 1, 1, 'Extra mines', v => '+' + v),
@@ -1704,7 +1726,7 @@ function startBR() {
   addBots();
   const nTanks = G.slots.filter(Boolean).length, f = brScale(nTanks);
   setWorld(...brDims(nTanks)); emit({ t: 'reset' });
-  G.slots.forEach(sl => { if (sl) { sl.kills = 0; sl.deaths = 0; } });
+  G.slots.forEach(sl => { if (sl) { sl.kills = 0; sl.deaths = 0; sl.absorb = ''; sl.belly = []; } });
   G.level = 8; G.skills = {}; G.lives = 0; G.msg = ''; G.vs = null;
   G.tanks = []; G.bullets = []; G.mines = []; G.parts = []; G.marks = []; G.wrecks = []; G.scorch = [];
   G.portals = []; G.phoenix = {}; G.adren = 0; G.strikes = []; G.strikeT = 0; G.echoes = []; G.holeT = 0;
@@ -1908,12 +1930,12 @@ function startGame() {
     if (joinedCount() < 2) { G.msg = (inTeam() ? 'Team mode' : 'Versus') + ' needs at least 2 players.'; sfx('tick'); return; }
     if (inTeam() && (!teamCount(0) || !teamCount(1))) { G.msg = 'Both teams need at least one player. Switch teams with Y / F.'; sfx('tick'); return; }
     G.teams = Array.from({ length: MAX_SLOTS }, (_, k) => teamOf(k));
-    G.slots.forEach(s => { if (s) { s.kills = 0; s.deaths = 0; } });
+    G.slots.forEach(s => { if (s) { s.kills = 0; s.deaths = 0; s.absorb = ''; s.belly = []; } });
     G.vs = { round: 1, target: 3, wins: Array(MAX_SLOTS).fill(0), last: -1, champ: -1, team: inTeam() };
     G.level = 1; G.skills = {}; G.lives = 0; G.msg = '';
     loadArena(); sfx('join'); return;
   }
-  G.slots.forEach(s => { if (s) { s.kills = 0; s.deaths = 0; } });
+  G.slots.forEach(s => { if (s) { s.kills = 0; s.deaths = 0; s.absorb = ''; s.belly = []; } });
   // the Spiker can't shoot, so a squad with a Spiker in it starts with 5 lives instead of 3
   G.lives = G.slots.some((sl, i) => sl && slotChassis(i) === 'k') ? 5 : 3; G.level = 1; G.skills = {}; G.lastLayout = -1;
   G.nextWave = [{ t: 'a', n: 2 }];
@@ -2002,7 +2024,7 @@ function shoot(t, ang, speed, bounces, kind = 'shell', o = {}) {
   t.recoil = 1;
   if (!o.over && bb(tx, ty)) { if (o.fx !== false) { emit({ t: 'puff', x: r1(tx), y: r1(ty), n: 5 }); sfx('pop'); } return; }
   G.bullets.push({ id: ++G.idSeq, x: tx, y: ty, dx: Math.cos(ang), dy: Math.sin(ang), speed, bounces, owner: t, team: o.team || t.team,
-    slot: (o.team || t.team) === 'p' ? (o.slot ?? t.slot) : -1, kind, rocket: kind === 'rocket' || kind === 'missile', life: o.life || 0, age: 0, bounced: false, alive: true, trailT: 0, pierce: o.pierce || 0, hitIds: [], base: speed, fis: o.fis || false, accel: o.accel || 0, homeP: o.homeP || 0, freeze: o.freeze || 0, home: o.home || 0, big: !!o.big, wpn: o.wpn || null, hr: o.hr || 0, over: !!o.over });
+    slot: (o.team || t.team) === 'p' ? (o.slot ?? t.slot) : -1, kind, rocket: kind === 'rocket' || kind === 'missile', life: o.life || 0, age: 0, bounced: false, alive: true, trailT: 0, pierce: o.pierce || 0, hitIds: [], base: speed, fis: o.fis || false, accel: o.accel || 0, homeP: o.homeP || 0, freeze: o.freeze || 0, home: o.home || 0, big: !!o.big, wpn: o.wpn || null, hr: o.hr || 0, over: !!o.over, col: o.col || null });
   t.bullets++; t.lastShot = G.time;
   if (o.fx !== false && kind !== 'flame') {
     emit({ t: 'muz', x: r1(tx), y: r1(ty), a: r2(ang) });
@@ -2181,7 +2203,7 @@ function killTank(t, killer) {
   }
   if (t.team === 'p' && t.half && G.tanks.some(o => o !== t && o.alive && o.half && o.slot === t.slot)) { sfx('die'); rumble(t.dev, .6, .6, 300); return; }
   if (t.team === 'p') {
-    const s = G.slots[t.slot]; if (s) s.deaths++;
+    const s = G.slots[t.slot]; if (s) { s.deaths++; s.absorb = ''; s.belly = []; } // a Mimic loses what it stole, a Devourer what it ate
     if (inPvp() && killer && killer.team === 'p' && rivals(killer.slot, t.slot) && G.slots[killer.slot]) { G.slots[killer.slot].kills++; rumble(killer.dev, .3, .6, 160); }
     G.wrecks.push({ x: t.x, y: t.y, slot: t.slot, prog: 0, body: t.body });
     if (sk('adren')) { G.adren = F.adren(sk('adren')); emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'ADRENALINE', c: '#ff6b5e' }); }
@@ -2240,9 +2262,9 @@ function explode(m) {
 // Being pulled by a hook. A Fisherman's line reels its catch in fast, straight over walls and blocks.
 function pullStep(t, dt, base) {
   t.pullT -= dt; const g = t.pullBy;
-  if (!g || !g.alive) { t.pullT = 0; if (t.pullOver) collideTank(t); return; }
+  if (!g || !g.alive) { t.pullT = 0; t.grabbed = null; if (t.pullOver) collideTank(t); return; }
   const d = dist(g, t), stop = (g.r || R) + (t.r || R) + 2;
-  if (d <= stop) { t.pullT = 0; if (t.pullOver) collideTank(t); return; }
+  if (d <= stop) { if (t.grabbed && g.team === 'p') { grabArrive(g, t); return; } t.pullT = 0; if (t.pullOver) collideTank(t); return; }
   if (t.pullOver) {
     const step = Math.min(d - stop, (t.pullSpd || base) * dt); t.x += (g.x - t.x) / d * step; t.y += (g.y - t.y) / d * step;
     t.tread += step; if (t.pullT <= 0) collideTank(t);
@@ -2423,6 +2445,16 @@ function updatePlayer(t, dt, active) {
     if (inp.fire && t.cool <= 0 && t.orbs > 0) { t.orbs--; shoot(t, t.turret, PBS * 1.15 * F.shellSpeed(sk('speed')), F.bounces(sk('bounce')), 'orb', { pierce: god ? 99 : sk('pierce') }); t.cool = .22 * rateK; }
   } else if (ch.ram) {
     if (inp.fire && t.dashCd <= 0) { t.dashT = F.dashLen(sk('dashlen')); t.dashCd = F.dashCd(sk('dashcd')) * rateK; sfx('rev'); rumble(t.dev, .4, .3, 150); }
+  } else if (ch.grab === 'eat') {
+    // Devourer: no gun of its own; fire spits out an eaten tank
+    const sl = G.slots[t.slot], belly = sl && sl.belly || [];
+    if (inp.fire && t.cool <= 0) {
+      if (belly.length) {
+        const col = belly.pop();
+        shoot(t, t.turret, PBS * 1.05 * F.shellSpeed(sk('speed')), 1 + sk('bounce'), 'tank', { pierce: 2 + (god ? 99 : sk('pierce')), hr: 9, col });
+        t.cool = PCD * (ch.cd || 1) * rateK; sfx('mortar'); rumble(t.dev, .4, .5, 120); shake(3);
+      } else if ((t.emptyT || 0) < G.time) { t.emptyT = G.time + 1; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'BELLY EMPTY: GRAB A TANK', c: '#fbbf24' }); sfx('tick'); }
+    }
   } else if (ch.fish) {
     // Fisherman: cast the line (one at a time)
     const out = G.bullets.find(b => b.alive && b.owner === t && b.kind === 'hook');
@@ -2531,7 +2563,8 @@ function updatePlayer(t, dt, active) {
     }
   }
   t.dcCd = (t.dcCd || 0) - dt;
-  if (ch.clone) {
+  if (ch.grab) grabPlayer(t, inp, ch, dt);
+  else if (ch.clone) {
     // Clone: the mine button sends out a decoy that looks like you
     if (inp.mine && t.dcCd <= 0 && G.tanks.filter(o => o.alive && o.decoy && o.owner === t).length < (ch.decoys || 2)) {
       const a = t.turret + Math.PI / 2, x = t.x + Math.cos(a) * 32, y = t.y + Math.sin(a) * 32;
@@ -2548,6 +2581,31 @@ function updatePlayer(t, dt, active) {
     }
   }
   else if (inp.mine) layMine(t);
+}
+// Devourer and Mimic: the mine button fires a short grapple; a grabbed tank is pulled in (over walls) and then eaten or absorbed
+function grabPlayer(t, inp, ch, dt) {
+  t.grabCd = (t.grabCd || 0) - dt;
+  const out = G.bullets.find(b => b.alive && b.owner === t && b.kind === 'grab');
+  const held = G.tanks.find(o => o.alive && o.pullBy === t && o.pullT > 0 && o.grabbed);
+  t.gx = out ? out.x : held ? held.x : 0; t.gy = out ? out.y : held ? held.y : 0; // the chain, for drawing
+  if (!inp.mine || t.grabCd > 0 || out || held) return;
+  const sl = G.slots[t.slot];
+  if (ch.grab === 'eat' && sl && (sl.belly || []).length >= (ch.belly || 6)) { emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'BELLY FULL: FIRE ONE OUT', c: '#fbbf24' }); t.grabCd = .6; sfx('tick'); return; }
+  const spd = 760; shoot(t, t.turret, spd, 0, 'grab', { life: (ch.grabR || 190) / spd, fx: false });
+  t.grabCd = ch.grabCd || 1.1; sfx('clank'); rumble(t.dev, .2, .3, 80);
+}
+function grabArrive(g, t) {
+  const ch = chassisOf(g), sl = G.slots[g.slot]; if (!sl || !t.alive) return;
+  const col = t.team === 'p' ? slotColor(t.slot) : t.spec && t.spec.color || '#8a7a66', steal = ch.grab === 'absorb' ? stealable(t) : null;
+  t.grabbed = null; t.pullT = 0;
+  killTank(t, g);
+  if (ch.grab === 'eat') {
+    sl.belly = (sl.belly || []).concat(col).slice(0, ch.belly || 6);
+    emit({ t: 'txt', x: r1(g.x), y: r1(g.y - 26), s: `GULP! ${sl.belly.length}/${ch.belly || 6}`, c: '#fbbf24' }); sfx('pop'); rumble(g.dev, .5, .4, 160);
+  } else if (steal) {
+    sl.absorb = steal;
+    emit({ t: 'txt', x: r1(g.x), y: r1(g.y - 26), s: 'ABSORBED: ' + CHASSIS[steal].name.toUpperCase(), c: '#c084fc' }); emit({ t: 'ring', x: r1(g.x), y: r1(g.y), c: '#c084fc' }); sfx('blinkport'); rumble(g.dev, .5, .5, 200);
+  } else emit({ t: 'txt', x: r1(g.x), y: r1(g.y - 26), s: 'NOTHING TO STEAL', c: '#c084fc' });
 }
 // The shape of one shot for a player's tank: fan angles, side offsets, and how many shells it can have out
 function volleyShape(ch) {
@@ -2968,7 +3026,7 @@ function updateEnemy(t, dt, active) {
 // Fisherman spikes: two spikes on the front (where the turret points) destroy foes that touch them
 function fishSpikes() {
   for (const f of aliveTanks) {
-    if (!f.alive || f.under) continue;
+    if (!f.alive || f.under || (f.grabbed && f.pullT > 0)) continue; // a tank being grappled in can't spike anyone
     const fish = f.team === 'p' ? !f.ally && !f.half && chassisOf(f).fish : f.spec && f.spec.fish;
     if (!fish) continue;
     for (const o of aliveTanks) {
@@ -3271,6 +3329,12 @@ function updateBullets(dt) {
             else if (b.kind === 'sticky') { b.stuckT = 1.5; b.on = t; b.ox = b.x - t.x; b.oy = b.y - t.y; b.speed = 0; b.acc = 0; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'BOMB STUCK!', c: '#fb923c' }); sfx('clank'); rumble(t.dev, .4, .4, 200); }
             else { const fsh = b.owner.spec && b.owner.spec.fish; t.pullT = fsh ? 1.6 : .8; t.pullBy = b.owner; t.pullOver = false; t.pullSpd = fsh ? 480 : 0; emit({ t: 'spk', x: r1(t.x), y: r1(t.y), n: 8, v: 120 }); sfx('clank'); rumble(t.dev, .5, .3, 200); killBullet(b, false); }
             break;
+          }
+          if (b.kind === 'grab' && b.team === 'p') {
+            if (!isFoe(b.owner, t)) { b.hitIds.push(t.id); continue; }
+            if (t.boss) { emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'TOO HEAVY', c: '#fbbf24' }); hurtTank(t, b.owner, F.bossDmg(sk('heavy'))); }
+            else { t.pullT = 2.5; t.pullBy = b.owner; t.pullOver = true; t.pullSpd = 720; t.grabbed = true; t.frozen = 0; emit({ t: 'txt', x: r1(t.x), y: r1(t.y - 26), s: 'GRABBED!', c: chassisOf(b.owner).grab === 'eat' ? '#fbbf24' : '#c084fc' }); rumble(t.dev, .5, .3, 200); }
+            emit({ t: 'spk', x: r1(t.x), y: r1(t.y), n: 8, v: 120 }); sfx('clank'); killBullet(b, false); break;
           }
           if (b.wpn === 'fish' && b.team === 'p' && isFoe(b.owner, t)) {
             if (t.boss) hurtTank(t, b.owner, F.bossDmg(sk('heavy')));
@@ -3857,11 +3921,11 @@ function sendSnapshot() {
     sk: G.skills, rl: G.reels, as: G.strikes.map(s => [r1(s.x), r1(s.y), r2(s.t), s.team === 'e' ? 1 : 0, s.mortar ? 1 : 0, s.hole ? 1 : 0, s.zone ? 1 : 0, r1(s.r || 0), s.mini ? 1 : 0, s.glue ? 1 : 0, s.smoke ? 1 : 0]),
     pt: (G.portals || []).map(q => [r1(q.ax), r1(q.ay), r1(q.bx), r1(q.by)]), rt: r2(G.reelT), sc: G.skillChoices, cur: G.cursor, nw: G.nextWave, bk: G.bossKill ? 1 : 0,
     grid: snapGrid(),
-    sl: G.slots.map(s => s ? [s.dev, s.kills, s.deaths, s.color, s.trail, s.chassis || 'std'] : null),
+    sl: G.slots.map(s => s ? [s.dev, s.kills, s.deaths, s.color, s.trail, s.chassis || 'std', s.absorb || 0, s.belly && s.belly.length ? s.belly : 0] : null),
     tk: G.tanks.filter(t => t.alive).map(t => [t.id, r1(t.x), r1(t.y), r2(t.body), r2(t.turret), t.team === 'p' ? t.slot : t.type, r2(t.recoil), r2(Math.max(0, t.reveal)), r2(t.shield),
       r2(t.charge || 0), t.maxhp ? t.hp : 0, t.maxhp || 0, r2(t.hit || 0), t.armor || 0, t.shState || 0, r1(t.bx || 0), r1(t.by || 0), r2(t.hv || 0), t.ally ? (t.stat ? 4 : t.kami ? 5 : t.decoy ? 6 : 1) : t.half ? 1 + t.half : 0,
       (t.gsh || t.bub > 0 ? 1 : 0) | (t.under ? 2 : 0) | (t.emerge ? 4 : 0) | (t.frozen > 0 ? 8 : 0) | (t.hacked > 0 ? 16 : 0) | (t.empT > 0 ? 32 : 0), t.orbs || 0, r1(t.gx || 0), r1(t.gy || 0)]),
-    bl: G.bullets.filter(b => b.alive).map(b => [b.id, r1(b.x), r1(b.y), r3(b.dx), r3(b.dy), b.speed, b.bounces, b.kind, b.slot, b.big ? 1 : 0]),
+    bl: G.bullets.filter(b => b.alive).map(b => [b.id, r1(b.x), r1(b.y), r3(b.dx), r3(b.dy), b.speed, b.bounces, b.kind, b.slot, b.big ? 1 : 0, b.col || 0]),
     mn: G.mines.map(m => [r1(m.x), r1(m.y), m.team === 'p' ? m.slot : m.type, r2(m.t), r2(m.fuse), m.hunt ? r2(m.dir || 0) : null]),
     wr: G.wrecks.map(w => [r1(w.x), r1(w.y), w.slot, r2(w.prog), r2(w.body)]),
     ev: NET.events });
@@ -3941,7 +4005,7 @@ function applySnap(s) {
     if (grid.length === ROWS * COLS) for (let r = 0; r < ROWS; r++) { G.grid.push([]); for (let c = 0; c < COLS; c++) G.grid[r].push(+grid[r * COLS + c] || 0); }
     staticDirty = true;
   }
-  G.slots = emptySlots().map((_, i) => { const a = s.sl && s.sl[i]; return a ? { dev: a[0], kills: a[1], deaths: a[2], color: wrap(a[3] | 0, COLORS.length), trail: wrap(a[4] | 0, TRAILS.length), chassis: CHASSIS[a[5]] ? a[5] : 'std', conn: true } : null; });
+  G.slots = emptySlots().map((_, i) => { const a = s.sl && s.sl[i]; return a ? { dev: a[0], kills: a[1], deaths: a[2], color: wrap(a[3] | 0, COLORS.length), trail: wrap(a[4] | 0, TRAILS.length), chassis: CHASSIS[a[5]] ? a[5] : 'std', conn: true, absorb: CHASSIS[a[6]] ? a[6] : '', belly: Array.isArray(a[7]) ? a[7] : [] } : null; });
   const old = new Map(G.tanks.map(t => [t.id, t]));
   G.tanks = (s.tk || []).map(a => {
     let t = old.get(a[0]);
@@ -3958,7 +4022,7 @@ function applySnap(s) {
   const ob = new Map(G.bullets.map(b => [b.id, b]));
   G.bullets = (s.bl || []).map(a => {
     const b = ob.get(a[0]) || { id: a[0], trailT: 0, alive: true };
-    b.x = a[1]; b.y = a[2]; b.dx = a[3]; b.dy = a[4]; b.speed = a[5]; b.bounces = a[6]; b.kind = a[7]; b.rocket = a[7] === 'rocket' || a[7] === 'missile'; b.slot = a[8]; b.big = !!a[9];
+    b.x = a[1]; b.y = a[2]; b.dx = a[3]; b.dy = a[4]; b.speed = a[5]; b.bounces = a[6]; b.kind = a[7]; b.rocket = a[7] === 'rocket' || a[7] === 'missile'; b.slot = a[8]; b.big = !!a[9]; b.col = a[10] || null;
     return b;
   });
   G.mines = (s.mn || []).map(a => ({ x: a[0], y: a[1], team: typeof a[2] === 'number' ? 'p' : 'e', slot: typeof a[2] === 'number' ? a[2] : -1, type: typeof a[2] === 'string' ? a[2] : null, t: a[3], fuse: a[4], hunt: a[5] !== null && a[5] !== undefined ? 1 : 0, dir: a[5] || 0 }));
@@ -4337,7 +4401,7 @@ function drawStatic() {
 }
 function rrect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 // ---------- tank skins: every tank has its own barrel, hull pattern and turret emblem (elite tanks get gold trim) ----------
-const SKINS = {std: ['std', 'plain', 'none'], orbt: ['orb', 'dots', 'ring'], a: ['std', 'dots', 'none'], b: ['std', 'stripe', 'none'], c: ['short', 'chevron', 'bolt'], d: ['std', 'camo', 'cross'], e: ['std', 'zigzag', 'ring'], f: ['heavy', 'cross', 'square'], g: ['std', 'ring', 'eye'], h: ['flare', 'stripe', 'dot'], m: ['pod', 'chevron', 'triangle'], k: ['none', 'stripe', 'skull'], w: ['std', 'grid', 'square'], q: ['mortar', 'camo', 'dot'], x: ['twin', 'camo', 'heart'], y: ['std', 'dots', 'heart'], z: ['nozzle', 'diag', 'flame'], v: ['fork', 'stripe2', 'diamond'], j: ['short', 'ring', 'star'], n: ['heavy', 'stripe2', 'square'], l: ['long', 'stripe', 'bolt'], i: ['std', 'zigzag', 'wave'], u: ['dish', 'dots', 'star'], sie: ['cannon', 'stripe2', 'cross'], kam: ['short', 'diag', 'skull'], mag: ['dish', 'stripe', 'wave'], gen: ['dish', 'grid', 'ring'], bur: ['std', 'grid', 'triangle'], eng: ['twin', 'grid', 'cross'], tur: ['std', 'grid', 'dot'], sal: ['pod', 'stripe', 'dot'], dbl: ['twin', 'stripe', 'none'], frz: ['orb', 'grid', 'star'], cln: ['std', 'stripe2', 'eye'], dcy: ['std', 'stripe2', 'eye'], pls: ['none', 'ring', 'ring'], rfl: ['dish', 'diag', 'diamond'], hnt: ['short', 'camo', 'triangle'], rwd: ['std', 'chevron', 'ring'], stk: ['heavy', 'dots', 'dot'], blz: ['heavy', 'grid', 'none'], emp: ['dish', 'zigzag', 'bolt'], smk: ['nozzle', 'dots', 'none'], prt: ['orb', 'ring', 'ring'], glu: ['nozzle', 'dots', 'dot'], fsh: ['rod', 'wave', 'none'], grp: ['claw', 'stripe', 'triangle'], s: ['needle', 'stripe', 'dot'], vet: ['long', 'diag', 'diamond'], reb: ['orb', 'diag', 'ring'], iron: ['pod', 'dots', 'star'], twn: ['cannon', 'dots', 'skull'], hunt: ['orb', 'chevron', 'bolt'], spr: ['needle', 'chevron', 'diamond'], prc: ['pod', 'cross', 'star'], thn: ['std', 'zigzag', 'bolt'], ion: ['long', 'ring', 'bolt'], shu: ['triple', 'chevron', 'star'], car: ['std', 'grid', 'star'], nap: ['nozzle', 'cross', 'flame'], rst: ['triple', 'stripe', 'bolt'], sfl: ['mortar', 'dots', 'star'], omg: ['triple', 'diag', 'star'], hack: ['short', 'grid', 'diamond'], dsc: ['dish', 'zigzag', 'star'], cmd: ['orb', 'stripe', 'dot']};
+const SKINS = {std: ['std', 'plain', 'none'], eat: ['claw', 'zigzag', 'skull'], abs: ['fork', 'diag', 'eye'], orbt: ['orb', 'dots', 'ring'], a: ['std', 'dots', 'none'], b: ['std', 'stripe', 'none'], c: ['short', 'chevron', 'bolt'], d: ['std', 'camo', 'cross'], e: ['std', 'zigzag', 'ring'], f: ['heavy', 'cross', 'square'], g: ['std', 'ring', 'eye'], h: ['flare', 'stripe', 'dot'], m: ['pod', 'chevron', 'triangle'], k: ['none', 'stripe', 'skull'], w: ['std', 'grid', 'square'], q: ['mortar', 'camo', 'dot'], x: ['twin', 'camo', 'heart'], y: ['std', 'dots', 'heart'], z: ['nozzle', 'diag', 'flame'], v: ['fork', 'stripe2', 'diamond'], j: ['short', 'ring', 'star'], n: ['heavy', 'stripe2', 'square'], l: ['long', 'stripe', 'bolt'], i: ['std', 'zigzag', 'wave'], u: ['dish', 'dots', 'star'], sie: ['cannon', 'stripe2', 'cross'], kam: ['short', 'diag', 'skull'], mag: ['dish', 'stripe', 'wave'], gen: ['dish', 'grid', 'ring'], bur: ['std', 'grid', 'triangle'], eng: ['twin', 'grid', 'cross'], tur: ['std', 'grid', 'dot'], sal: ['pod', 'stripe', 'dot'], dbl: ['twin', 'stripe', 'none'], frz: ['orb', 'grid', 'star'], cln: ['std', 'stripe2', 'eye'], dcy: ['std', 'stripe2', 'eye'], pls: ['none', 'ring', 'ring'], rfl: ['dish', 'diag', 'diamond'], hnt: ['short', 'camo', 'triangle'], rwd: ['std', 'chevron', 'ring'], stk: ['heavy', 'dots', 'dot'], blz: ['heavy', 'grid', 'none'], emp: ['dish', 'zigzag', 'bolt'], smk: ['nozzle', 'dots', 'none'], prt: ['orb', 'ring', 'ring'], glu: ['nozzle', 'dots', 'dot'], fsh: ['rod', 'wave', 'none'], grp: ['claw', 'stripe', 'triangle'], s: ['needle', 'stripe', 'dot'], vet: ['long', 'diag', 'diamond'], reb: ['orb', 'diag', 'ring'], iron: ['pod', 'dots', 'star'], twn: ['cannon', 'dots', 'skull'], hunt: ['orb', 'chevron', 'bolt'], spr: ['needle', 'chevron', 'diamond'], prc: ['pod', 'cross', 'star'], thn: ['std', 'zigzag', 'bolt'], ion: ['long', 'ring', 'bolt'], shu: ['triple', 'chevron', 'star'], car: ['std', 'grid', 'star'], nap: ['nozzle', 'cross', 'flame'], rst: ['triple', 'stripe', 'bolt'], sfl: ['mortar', 'dots', 'star'], omg: ['triple', 'diag', 'star'], hack: ['short', 'grid', 'diamond'], dsc: ['dish', 'zigzag', 'star'], cmd: ['orb', 'stripe', 'dot']};
 const skinOf = S => S && S.key && SKINS[S.key] ? { b: SKINS[S.key][0], p: SKINS[S.key][1], e: SKINS[S.key][2], elite: !!S.elite } : null;
 function drawBarrel(c, b, rc, dark) {
   c.fillStyle = dark; c.strokeStyle = dark; const tip = '#1d1a16';
@@ -4422,6 +4486,20 @@ function drawRod(c, cast, rc = 0) {
 }
 // Where the rod tip is on the map, for drawing the line
 function rodTip(t) { const sc = (t.r || R) / R, a = t.turret, [x, y] = ROD_TIP; return [t.x + (Math.cos(a) * x - Math.sin(a) * y) * sc, t.y + (Math.sin(a) * x + Math.cos(a) * y) * sc]; }
+function drawChain(t) {
+  const c = ctx, a = Math.atan2(t.gy - t.y, t.gx - t.x), sx = t.x + Math.cos(a) * 14, sy = t.y + Math.sin(a) * 14, n = Math.max(2, Math.floor(Math.hypot(t.gx - sx, t.gy - sy) / 7));
+  c.save(); c.strokeStyle = '#4b5563'; c.lineWidth = 2;
+  for (let k = 0; k < n; k++) { const f = (k + .5) / n; c.save(); c.translate(sx + (t.gx - sx) * f, sy + (t.gy - sy) * f); c.rotate(a + (k % 2 ? Math.PI / 2 : 0)); c.beginPath(); c.ellipse(0, 0, 3.6, 2, 0, 0, TAU); c.stroke(); c.restore(); }
+  c.restore();
+}
+// Devourer: the eaten tanks, shown as little pips around the back
+function drawBelly(t, belly, max) {
+  const c = ctx;
+  for (let k = 0; k < max; k++) {
+    const a = t.body + Math.PI + (k - (max - 1) / 2) * .38, x = t.x + Math.cos(a) * 25, y = t.y + Math.sin(a) * 25;
+    c.beginPath(); c.arc(x, y, 3.6, 0, TAU); c.fillStyle = belly[k] || 'rgba(20,14,8,.25)'; c.fill(); c.strokeStyle = 'rgba(20,14,8,.7)'; c.lineWidth = 1; c.stroke();
+  }
+}
 function drawLine(t) {
   const c = ctx, [sx, sy] = rodTip(t), reeling = G.tanks.some(o => o.alive && o.pullBy === t && o.pullT > 0 && Math.hypot(o.x - t.gx, o.y - t.gy) < 30);
   const mx = (sx + t.gx) / 2, my = (sy + t.gy) / 2 + (reeling ? 0 : Math.min(40, Math.hypot(t.gx - sx, t.gy - sy) * .08)); // slack while it flies, tight while reeling
@@ -4634,11 +4712,12 @@ function render() {
         c.beginPath(); c.arc(t.bx, t.by, 16, 0, TAU); c.stroke(); c.globalAlpha = .25; c.fillStyle = col; c.beginPath(); c.arc(t.bx, t.by, 13, 0, TAU); c.fill(); c.restore();
       }
       if (t.empT > 0) { c.save(); c.strokeStyle = '#fde047'; c.lineWidth = 2; c.globalAlpha = .6 + .4 * Math.sin(G.time * 40); c.beginPath(); for (let k = 0; k <= 12; k++) { const a = k / 12 * TAU, rr = 21 + (k % 2 ? 4 : -2); c.lineTo(t.x + Math.cos(a) * rr, t.y + Math.sin(a) * rr); } c.stroke(); c.restore(); }
-      if (t.gx) drawLine(t); // Fisherman's line
+      if (t.gx) { if (chassisOf(t).grab) drawChain(t); else drawLine(t); } // Fisherman's line / grapple chain
       if (t.bub > 0) { c.save(); c.strokeStyle = '#7fd6ff'; c.globalAlpha = .6; c.lineWidth = 2; c.beginPath(); c.arc(t.x, t.y, 24, 0, TAU); c.stroke(); c.globalAlpha = .1; c.fillStyle = '#7fd6ff'; c.fill(); c.restore(); }
       const hk = G.mode === 'br' && G.br && G.br.hack && G.br.hack[t.slot];
       if (hk && !t.ally) { c.save(); c.strokeStyle = '#4ade80'; c.lineWidth = 2.5; c.setLineDash([5, 4]); c.lineDashOffset = -G.time * 30; c.beginPath(); c.arc(t.x, t.y, (t.r || R) + 9, 0, TAU); c.stroke(); c.restore(); label(t.x, t.y + 34, `HACKED BY P${hk.by + 1} · ${Math.ceil(hk.t)}`, '#4ade80', .8); }
       if (inTeam()) { c.save(); c.strokeStyle = TEAMS[teamOf(t.slot)][1]; c.lineWidth = 3; c.globalAlpha = .85; c.beginPath(); c.arc(t.x, t.y, (t.r || R) + 7, 0, TAU); c.stroke(); c.restore(); } // team ring
+      const gch = chassisOf(t); if (gch.grab === 'eat' && !t.ally && !t.half) drawBelly(t, (G.slots[t.slot] && G.slots[t.slot].belly) || [], gch.belly || 6);
       drawStyledTank(t, chassisOf(t), col, slotDark(t.slot), chassisOf(t).stealth ? (G.time - (t.lastShot ?? -9) > 2 || NET.mode === 'client' ? .45 : .85) : 1);
     } else {
       if (t.gx && t.spec && t.spec.fish) drawLine(t); // enemy Fisherman's line
@@ -4691,6 +4770,17 @@ function render() {
       c.fillStyle = '#ef4444'; c.beginPath(); c.arc(-6, 0, 1.8, 0, TAU); c.fill(); c.restore(); continue;
     }
     if (b.kind === 'hook') { c.save(); c.translate(b.x, b.y); c.rotate(Math.atan2(b.dy, b.dx)); c.strokeStyle = '#d1d5db'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-4, 0); c.lineTo(5, 0); c.moveTo(5, 0); c.lineTo(0, -5); c.moveTo(5, 0); c.lineTo(0, 5); c.stroke(); c.restore(); continue; }
+    if (b.kind === 'grab') { // grapple claw
+      c.save(); c.translate(b.x, b.y); c.rotate(Math.atan2(b.dy, b.dx)); c.strokeStyle = '#374151'; c.fillStyle = '#9ca3af'; c.lineWidth = 2.4; c.lineCap = 'round';
+      c.beginPath(); c.arc(-2, 0, 3, 0, TAU); c.fill(); c.beginPath(); c.moveTo(0, -2); c.quadraticCurveTo(7, -7, 9, -1); c.moveTo(0, 2); c.quadraticCurveTo(7, 7, 9, 1); c.stroke(); c.restore(); continue;
+    }
+    if (b.kind === 'tank') { // a Devourer spitting out a tank it ate: a tumbling little tank
+      c.save(); c.translate(b.x, b.y); c.rotate(G.time * 9 + b.id); const col = b.col || '#8a7a66';
+      c.fillStyle = 'rgba(40,25,10,.25)'; c.fillRect(-7, -5, 16, 13);
+      c.fillStyle = '#2b2620'; c.fillRect(-9, -8, 18, 4); c.fillRect(-9, 4, 18, 4);
+      c.fillStyle = col; c.fillRect(-8, -5, 16, 10); c.beginPath(); c.arc(0, 0, 4.2, 0, TAU); c.fillStyle = shade(col, .8); c.fill(); c.fillStyle = '#2b2620'; c.fillRect(2, -1.5, 9, 3);
+      c.restore(); continue;
+    }
     if (b.kind === 'hack') { c.save(); c.translate(b.x, b.y); c.rotate(G.time * 8); c.fillStyle = '#4ade80'; c.strokeStyle = '#14532d'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(0, -6); c.lineTo(5, 0); c.lineTo(0, 6); c.lineTo(-5, 0); c.closePath(); c.fill(); c.stroke(); c.restore(); continue; }
     if (b.kind === 'saw' || b.kind === 'boomer') {
       c.save(); c.translate(b.x, b.y); c.rotate(G.time * 18);
@@ -4811,7 +4901,7 @@ function render() {
     c.globalAlpha = 1;
   }
   if (G.mode === 'br' && G.br) drawZone(c);
-  for (const t of G.tanks) if (t.alive && t.team === 'p' && !t.ally) label(t.x, t.y - (t.half ? 22 : 30), G.slots[t.slot] && isBot(G.slots[t.slot].dev) ? 'BOT' : `P${t.slot + 1}`, slotColor(t.slot), t.half ? .8 : 1);
+  for (const t of G.tanks) if (t.alive && t.team === 'p' && !t.ally) label(t.x, t.y - (t.half ? 22 : 30), G.slots[t.slot] && isBot(G.slots[t.slot].dev) ? 'BOT' : `P${t.slot + 1}${G.slots[t.slot] && G.slots[t.slot].absorb && slotChassis(t.slot) === 'abs' ? ' · ' + CHASSIS[G.slots[t.slot].absorb].name : ''}`, slotColor(t.slot), t.half ? .8 : 1);
   const boss = G.tanks.find(t => t.alive && t.boss);
   if (boss && boss.maxhp) {
     const bw = 380, bx = W / 2 - bw / 2, by = 18, k = clamp(boss.hp / boss.maxhp, 0, 1);
@@ -5803,7 +5893,7 @@ setTimeout(async () => {
   const d = await accountApi('search', { q: '' });
   if (d.ok && !ACCT && acctEl.hidden) openAcct();
 }, 700);
-if (location.hash === '#debug') window.RR_DEBUG = { view: () => ({ VW, VH, off: viewOff(), mx: kb.mx, my: kb.my }), parade, paradeBooms, brDims, slotChassis, pvpBanned, NET, playStream, routeVoice, CAM, G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS, CHASSIS, ETYPES, SKINS, R, drawStyledTank, drawLine, setCtx: c => { const o = ctx; ctx = c; return o; } };
+if (location.hash === '#debug') window.RR_DEBUG = { chassisOf, view: () => ({ VW, VH, off: viewOff(), mx: kb.mx, my: kb.my }), parade, paradeBooms, brDims, slotChassis, pvpBanned, NET, playStream, routeVoice, CAM, G, loadLevel, genLayout, chooseSkill, pickSkills, SKILLS, aimPath, makeEnemy, hurt: hurtTank, MUSIC, TRACKS, CHASSIS, ETYPES, SKINS, R, drawStyledTank, drawLine, setCtx: c => { const o = ctx; ctx = c; return o; } };
 resize(); renderNet();
 if (DEMO.on) startDemo(); else { let again = null; try { again = sessionStorage.getItem('rr-pad'); } catch (e) {}
   const m = /^#pad=([A-Za-z0-9]{5})$/.exec(location.hash); if (m) startPadMode(m[1]); else if (again) startPadMode(again); else { const last = store.get('rr-last-room', ''); if (typeof last === 'string' && /^[A-Z0-9]{5}$/.test(last)) codeIn.value = last; } }
